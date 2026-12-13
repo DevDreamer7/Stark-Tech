@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nepal Fire &amp; Smoke Watch</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --bg: #0c1014;
+    --panel: #141a21;
+    --panel-2: #1b232c;
+    --line: #26313d;
+    --text: #e6edf3;
+    --muted: #8b9bab;
+    --accent: #ff7a45;
+    --low: #2ea36b;
+    --medium: #f0a72c;
+    --high: #e5484d;
+    --wind: #6fc8ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 18px;
+    background: linear-gradient(180deg, #161d25, #11171d);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { font-size: 16px; margin: 0; letter-spacing: 0.2px; font-weight: 600; }
+  .brand .flame { font-size: 18px; }
+  .brand small { color: var(--muted); font-size: 11.5px; }
+
+  .daybar { display: flex; gap: 6px; margin-left: auto; }
+  .daybar button {
+    background: var(--panel-2);
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .daybar button:hover { color: var(--text); border-color: #37485a; }
+  .daybar button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #10151a;
+    font-weight: 600;
+  }
+
+  #status { font-size: 12px; color: var(--muted); min-width: 120px; }
+  #status.error { color: var(--high); }
+
+  main { display: flex; flex: 1; min-height: 0; }
+  #map { flex: 1; min-width: 0; background: #0a0e12; }
+  .leaflet-container { background: #0a0e12; font-family: inherit; }
+
+  aside {
+    width: 400px;
+    flex: 0 0 400px;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+    overflow-y: auto;
+    padding: 14px 16px 28px;
+  }
+  aside::-webkit-scrollbar { width: 8px; }
+  aside::-webkit-scrollbar-thumb { background: #2b3845; border-radius: 8px; }
+
+  .card {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .card h2 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin: 0 0 10px;
+    font-weight: 600;
+  }
+  .muted { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .badge.low { background: rgba(46, 163, 107, 0.18); color: #58d69a; }
+  .badge.medium { background: rgba(240, 167, 44, 0.18); color: #ffc257; }
+  .badge.high { background: rgba(229, 72, 77, 0.2); color: #ff7b7f; }
+
+  .cell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cell-head .district { font-size: 18px; font-weight: 600; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #222d38; font-size: 13px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv span:first-child { color: var(--muted); }
+  .reasons { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: #cfdae4; }
+
+  /* Phone preview */
+  .phone {
+    background: #0a0d11;
+    border: 1px solid #2a3542;
+    border-radius: 16px;
+    padding: 12px 10px;
+  }
+  .phone-bar { display: flex; justify-content: space-between; font-size: 11px; color: #6c7d8d; margin-bottom: 8px; }
+  .sms {
+    background: #1d2632;
+    border-radius: 12px 12px 12px 4px;
+    padding: 10px 12px;
+    line-height: 1.65;
+    font-size: 14.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .sms-meta { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11px; color: #6c7d8d; }
+  .sms-en { margin-top: 10px; font-size: 12px; color: #9fb0bf; line-height: 1.6; }
+  .sms-en b { color: #c6d3de; font-weight: 600; }
+
+  /* Metrics */
+  .metric-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 12.5px; }
+  .metric-row.head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 4px; }
+  .metric-row .model { color: #58d69a; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .metric-row .base { color: #9aa9b7; font-variant-numeric: tabular-nums; }
+  .bar-row { display: grid; grid-template-columns: 118px 1fr 34px; gap: 8px; align-items: center; font-size: 12px; margin-bottom: 6px; }
+  .bar { height: 7px; background: #222d38; border-radius: 6px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #ff9a5c, var(--accent)); border-radius: 6px; }
+  .bar-row .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .limits { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: #9aa9b7; line-height: 1.6; }
+  .limits li { margin-bottom: 3px; }
+
+  .legend {
+    position: absolute;
+    left: 10px;
+    bottom: 22px;
+    z-index: 500;
+    background: rgba(12, 16, 20, 0.88);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 10.5px;
+    line-height: 1.7;
+    white-space: nowrap;
+    color: #b8c6d2;
+    backdrop-filter: blur(4px);
+  }
+  .legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 7px; vertical-align: middle; }
+  .legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff3b30; margin-right: 7px; }
+
+  .leaflet-tooltip {
+    background: #101720;
+    border: 1px solid #2a3542;
+    color: #e6edf3;
+    box-shadow: none;
+    font-size: 12px;
+  }
+  .leaflet-tooltip::before { display: none; }
+
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    aside { width: auto; flex: 1 1 auto; border-left: 0; border-top: 1px solid var(--line); }
+    #map { flex: 0 0 52vh; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <span class="flame">🔥</span>
+      <h1>Nepal Fire &amp; Smoke Watch</h1>
+      <small id="subtitle">Loading forecast…</small>
+    </div>
+    <div class="daybar" id="daybar">
+      <button data-day="0" class="active">Today</button>
+      <button data-day="1">+1 Day</button>
+      <button data-day="2">+2 Days</button>
+    </div>
+    <div id="status"></div>
+  </header>
+
+  <main>
+    <div id="map"></div>
+    <aside>
+      <section class="card" id="detailCard">
+        <h2>Grid square</h2>
+        <p class="hint">Click a square on the map to see the district, the risk score and the top reasons.</p>
+      </section>
+
+      <section class="card">
+        <h2>Nepali SMS alert</h2>
+        <div class="phone">
+          <div class="phone-bar"><span>9:41</span><span>Nepal Alert • SMS</span></div>
+          <div class="sms" id="smsText">…</div>
+          <div class="sms-meta">
+            <span id="smsFlags">…</span>
+            <span id="smsCount">0/160</span>
+          </div>
+        </div>
+        <div class="sms-en" id="smsEn"><b>English:</b> …</div>
+      </section>
+
+      <section class="card">
+        <h2>Model &amp; evaluation</h2>
+        <div id="metrics"><p class="hint">Loading metrics…</p></div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var BAND_COLOR = { low: "#2ea36b", medium: "#f0a72c", high: "#e5484d" };
+  var BAND_FILL = { low: 0.16, medium: 0.26, high: 0.38 };
+
+  var state = { day: 0, cells: [], fires: [], metrics: null, selected: null };
+
+  var map = L.map("map", { zoomControl: true, minZoom: 5, maxZoom: 12 })
+    .setView([28.3949, 84.124], 7);
+
+  L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    { attribution: "Tiles &copy; Esri", maxZoom: 16 }
+  ).addTo(map);
+
+  var riskLayer = L.layerGroup().addTo(map);
+  var smokeLayer = L.layerGroup().addTo(map);
+  var windLayer = L.layerGroup().addTo(map);
+  var fireLayer = L.layerGroup().addTo(map);
+
+  var legend = L.control({ position: "bottomleft" });
+  legend.onAdd = function () {
+    var div = L.DomUtil.create("div", "legend");
+    div.innerHTML =
+      '<div><span class="sw" style="background:' + BAND_COLOR.low + '"></span>Low risk</div>' +
+      '<div><span class="sw" style="background:' + BAND_COLOR.medium + '"></span>Medium risk</div>' +
+      '<div><span class="sw" style="background:' + BAND_COLOR.high + '"></span>High risk</div>' +
+      '<div><span class="dot"></span>Active fire (FIRMS)</div>' +
+      '<div><span style="color:#6fc8ff">&#10148;</span> wind drift</div>' +
+      '<div><span style="color:#ffb066">&#9651;</span> smoke plume</div>';
+    return div;
+  };
+  legend.addTo(map);
+
+  /* ---------- helpers ---------- */
+
+  function dest(lat, lon, bearing, km) {
+    var R = 6371, d = km / R, b = (bearing * Math.PI) / 180;
+    var la1 = (lat * Math.PI) / 180, lo1 = (lon * Math.PI) / 180;
+    var la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
+    var lo2 = lo1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1),
+      Math.cos(d) - Math.sin(la1) * Math.sin(la2));
+    return [la2 * (180 / Math.PI), (((lo2 * (180 / Math.PI)) + 540) % 360) - 180];
+  }
+
+  function haversine(lat1, lon1, lat2, lon2) {
+    var R = 6371, toRad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toRad, dLon = (lon2 - lon1) * toRad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function getJSON(url) {
+    return fetch(url).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          throw new Error(body.error || ("HTTP " + res.status));
+        });
+      }
+      return res.json();
+    });
+  }
+
+  function setStatus(text, isError) {
+    var el = document.getElementById("status");
+    el.textContent = text || "";
+    el.className = isError ? "error" : "";
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return "";
+    var parts = iso.split("-");
+    var d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
+
+  /* ---------- map layers ---------- */
+
+  function renderRisk(cells) {
+    riskLayer.clearLayers();
+    state.cells = cells;
+    cells.forEach(function (cell) {
+      var color = BAND_COLOR[cell.risk_band] || "#4b5b6b";
+      var rect = L.rectangle(
+        [[cell.lat - 0.25, cell.lon - 0.25], [cell.lat + 0.25, cell.lon + 0.25]],
+        {
+          color: color,
+          weight: 1,
+          opacity: 0.55,
+          fillColor: color,
+          fillOpacity: BAND_FILL[cell.risk_band] || 0.1
+        }
+      );
+      rect.bindTooltip(
+        "<b>" + cell.district + "</b><br/>Risk " + cell.risk_score.toFixed(2) +
+        " · " + cell.risk_band, { sticky: true }
+      );
+      rect.on("click", function () {
+        showCell(cell);
+        rect.setStyle({ weight: 2.5, opacity: 1 });
+      });
+      riskLayer.addLayer(rect);
+    });
+  }
+
+  function renderWind(vectors) {
+    windLayer.clearLayers();
+    vectors.forEach(function (v) {
+      var drift = v.drift_dir;
+      var length = 14 + Math.min(v.wind_speed, 30) * 1.4;
+      var tip = dest(v.lat, v.lon, drift, length);
+      L.polyline([[v.lat, v.lon], tip], {
+        color: "#6fc8ff", weight: 1.4, opacity: 0.55
+      }).addTo(windLayer);
+      L.marker(tip, {
+        interactive: false,
+        icon: L.divIcon({
+          className: "",
+          iconSize: [16, 16],
+          iconAnchor: [8, 8],
+          html: '<div style="transform:rotate(' + drift + 'deg);color:#6fc8ff;font-size:13px;line-height:16px;text-align:center">&#10148;</div>'
+        })
+      }).addTo(windLayer);
+    });
+  }
+
+  function renderSmoke(plumes) {
+    smokeLayer.clearLayers();
+    var cityHits = {};
+
+    plumes.forEach(function (p) {
+      var span = Math.min(p.distance_km, 300);
+      var half = 18;
+      var left = dest(p.lat, p.lon, p.drift_dir - half, span);
+      var right = dest(p.lat, p.lon, p.drift_dir + half, span);
+
+      L.polygon([[p.lat, p.lon], left, right], {
+        color: "#ffb066", weight: 1, opacity: 0.55,
+        fillColor: "#ff8a3d", fillOpacity: 0.16
+      }).addTo(smokeLayer);
+
+      L.polyline([[p.lat, p.lon], [p.city_lat, p.city_lon]], {
+        color: "#ffb066", weight: 1.2, opacity: 0.7, dashArray: "5 6"
+      }).addTo(smokeLayer);
+
+      if (!cityHits[p.target_city] || cityHits[p.target_city].eta_hours > p.eta_hours) {
+        cityHits[p.target_city] = p;
+      }
+    });
+
+    Object.keys(cityHits).forEach(function (name) {
+      var p = cityHits[name];
+      L.circleMarker([p.city_lat, p.city_lon], {
+        radius: 6, color: "#ffb066", weight: 2, fillColor: "#ff7a45", fillOpacity: 0.9
+      })
+        .bindTooltip(
+          "<b>" + name + "</b><br/>Smoke ETA ~" + p.eta_hours + " h<br/>From " + p.district,
+          { permanent: false }
+        )
+        .addTo(smokeLayer);
+    });
+  }
+
+  function renderFires(fires) {
+    fireLayer.clearLayers();
+    state.fires = fires;
+    fires.forEach(function (f) {
+      L.circleMarker([f.lat, f.lon], {
+        radius: 3.6, color: "#ff3b30", weight: 1, fillColor: "#ff3b30", fillOpacity: 0.95
+      })
+        .bindTooltip(
+          "Fire " + (f.acq_time || "") + "<br/>Brightness " + f.brightness + " K<br/>Confidence " + f.confidence
+        )
+        .addTo(fireLayer);
+    });
+  }
+
+  /* ---------- panel ---------- */
+
+  function showCell(cell) {
+    state.selected = cell;
+    var nearby = state.fires.filter(function (f) {
+      return haversine(cell.lat, cell.lon, f.lat, f.lon) < 30;
+    }).length;
+
+    var reasons = (cell.top_reasons || []).map(function (r) { return "<li>" + r + "</li>"; }).join("");
+    document.getElementById("detailCard").innerHTML =
+      '<h2>Grid square</h2>' +
+      '<div class="cell-head"><span class="district">' + cell.district + '</span>' +
+      '<span class="badge ' + cell.risk_band + '">' + cell.risk_band + '</span></div>' +
+      '<div style="margin:8px 0 10px" class="muted">' + cell.cell_id + ' · ' + cell.lat.toFixed(2) + ', ' + cell.lon.toFixed(2) + '</div>' +
+      '<div class="kv"><span>Risk score</span><b>' + cell.risk_score.toFixed(2) + '</b></div>' +
+      '<div class="kv"><span>Fires within 30 km</span><b>' + nearby + '</b></div>' +
+      '<div class="kv"><span>Wind</span><b>' + cell.wind_speed + ' km/h from ' + Math.round(cell.wind_dir) + '&deg;</b></div>' +
+      '<div class="kv"><span>Max temp / min humidity</span><b>' + cell.features.tmax + ' &deg;C / ' + cell.features.rh_min + '%</b></div>' +
+      '<div class="kv"><span>Rain 30d / days since rain</span><b>' + cell.features.rain_30d + ' mm / ' + cell.features.days_since_rain + ' d</b></div>' +
+      '<div class="kv"><span>Elevation</span><b>' + cell.features.elevation + ' m</b></div>' +
+      '<p style="margin:12px 0 0;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)">Top reasons</p>' +
+      '<ul class="reasons">' + reasons + '</ul>';
+  }
+
+  function renderAlert(alert) {
+    var smsEl = document.getElementById("smsText");
+    smsEl.textContent = alert.sms;
+    document.getElementById("smsEn").innerHTML = "<b>English:</b> " + alert.sms_en;
+    document.getElementById("smsCount").textContent = alert.char_count + "/" + alert.limit;
+    document.getElementById("smsCount").style.color = alert.char_count > alert.limit ? "#ff7b7f" : "#6c7d8d";
+
+    var flags = [];
+    if (alert.has_high_risk) flags.push(alert.districts.length + " high-risk district" + (alert.districts.length === 1 ? "" : "s"));
+    if (alert.has_smoke) flags.push("smoke → " + alert.cities.join(", "));
+    document.getElementById("smsFlags").textContent = flags.length ? flags.join(" · ") : "No alert needed";
+  }
+
+  function renderMetrics(m) {
+    var rows = [
+      ["ROC-AUC", m.model_metrics.roc_auc, m.baseline_metrics.roc_auc],
+      ["Top-10% hit rate", m.model_metrics.top_10_pct_hit_rate, m.baseline_metrics.top_10_pct_hit_rate],
+      ["Precision", m.model_metrics.precision, m.baseline_metrics.precision],
+      ["Recall", m.model_metrics.recall, m.baseline_metrics.recall]
+    ];
+    var html = '<div class="metric-row head"><span>Score</span><span>Model</span><span>Baseline</span></div>';
+    rows.forEach(function (r) {
+      html += '<div class="metric-row"><span>' + r[0] + '</span><span class="model">' +
+        r[1].toFixed(2) + '</span><span class="base">' + r[2].toFixed(2) + '</span></div>';
+    });
+
+    html += '<p style="margin:14px 0 8px;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)">Feature importance</p>';
+    var maxImp = Math.max.apply(null, m.feature_importance.map(function (f) { return f.importance; }));
+    m.feature_importance.forEach(function (f) {
+      html += '<div class="bar-row"><span>' + f.feature + '</span>' +
+        '<span class="bar"><i style="width:' + ((f.importance / maxImp) * 100).toFixed(1) + '%"></i></span>' +
+        '<span class="val">' + f.importance.toFixed(2) + '</span></div>';
+    });
+
+    html += '<div style="margin-top:12px;font-size:11.5px;color:var(--muted);line-height:1.6">' +
+      m.model_name + '<br/>Trained ' + m.train_seasons.join(" + ") + ' · tested ' + m.test_season +
+      '<br/>Baseline: ' + m.baseline_name + '</div>';
+
+    html += '<ul class="limits">' +
+      '<li>Predicts favourable conditions, not who lights a fire.</li>' +
+      '<li>No PM&#8322;.&#8325; claim: the smoke layer is a simple drift estimate.</li>' +
+      '<li>Satellites miss fires under cloud and between passes.</li>' +
+      '<li>Proof of concept with 2–3 seasons, not an operational system.</li>' +
+      '</ul>';
+
+    document.getElementById("metrics").innerHTML = html;
+  }
+
+  /* ---------- day loading ---------- */
+
+  function loadDay(day) {
+    state.day = day;
+    setStatus("Loading…");
+    return Promise.all([
+      getJSON("/api/risk?day=" + day),
+      getJSON("/api/wind?day=" + day),
+      getJSON("/api/smoke?day=" + day),
+      getJSON("/api/alert?day=" + day)
+    ]).then(function (results) {
+      var risk = results[0], wind = results[1], smoke = results[2], alert = results[3];
+      renderRisk(risk.cells || []);
+      renderWind(wind.vectors || []);
+      renderSmoke(smoke.plumes || []);
+      renderAlert(alert);
+
+      var labels = ["Today", "+1 day", "+2 days"];
+      document.getElementById("subtitle").textContent =
+        labels[day] + " · " + fmtDate(risk.date) + " · " + (risk.cells || []).length + " squares · " +
+        (smoke.plumes || []).length + " smoke plume" + ((smoke.plumes || []).length === 1 ? "" : "s");
+
+      if (state.selected) {
+        var updated = (risk.cells || []).filter(function (c) { return c.cell_id === state.selected.cell_id; })[0];
+        if (updated) showCell(updated);
+      }
+      setStatus("");
+    }).catch(function (err) {
+      setStatus("Data error: " + err.message, true);
+    });
+  }
+
+  document.getElementById("daybar").addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-day]");
+    if (!button) return;
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function (b) { b.classList.remove("active"); });
+    button.classList.add("active");
+    loadDay(parseInt(button.getAttribute("data-day"), 10));
+  });
+
+  Promise.all([getJSON("/api/fires"), getJSON("/api/metrics")])
+    .then(function (results) {
+      renderFires(results[0].fires || []);
+      state.metrics = results[1];
+      renderMetrics(results[1]);
+    })
+    .catch(function (err) { setStatus("Data error: " + err.message, true); })
+    .then(function () { return loadDay(0); });
+})();
+</script>
+</body>
+</html>

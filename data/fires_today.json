@@ -1,0 +1,86 @@
+{
+ "date": "2026-03-20",
+ "source": "NASA FIRMS VIIRS (mock)",
+ "fires": [
+  {
+   "lat": 28.586,
+   "lon": 80.624,
+   "brightness": 323.1,
+   "confidence": "low",
+   "acq_date": "2026-03-20",
+   "acq_time": "0937"
+  },
+  {
+   "lat": 28.6,
+   "lon": 80.505,
+   "brightness": 311.8,
+   "confidence": "nominal",
+   "acq_date": "2026-03-20",
+   "acq_time": "0918"
+  },
+  {
+   "lat": 28.663,
+   "lon": 80.509,
+   "brightness": 305.7,
+   "confidence": "nominal",
+   "acq_date": "2026-03-20",
+   "acq_time": "0638"
+  },
+  {
+   "lat": 27.229,
+   "lon": 83.008,
+   "brightness": 355.4,
+   "confidence": "nominal",
+   "acq_date": "2026-03-20",
+   "acq_time": "0930"
+  },
+  {
+   "lat": 26.806,
+   "lon": 83.524,
+   "brightness": 364.9,
+   "confidence": "low",
+   "acq_date": "2026-03-20",
+   "acq_time": "0907"
+  },
+  {
+   "lat": 27.515,
+   "lon": 84.491,
+   "brightness": 302.1,
+   "confidence": "nominal",
+   "acq_date": "2026-03-20",
+   "acq_time": "0954"
+  },
+  {
+   "lat": 26.804,
+   "lon": 85.806,
+   "brightness": 363.1,
+   "confidence": "nominal",
+   "acq_date": "2026-03-20",
+   "acq_time": "0955"
+  },
+  {
+   "lat": 27.176,
+   "lon": 86.605,
+   "brightness": 364.8,
+   "confidence": "nominal",
+   "acq_date": "2026-03-20",
+   "acq_time": "0840"
+  },
+  {
+   "lat": 26.833,
+   "lon": 86.603,
+   "brightness": 335.5,
+   "confidence": "low",
+   "acq_date": "2026-03-20",
+   "acq_time": "1221"
+  },
+  {
+   "lat": 27.084,
+   "lon": 86.367,
+   "brightness": 314.5,
+   "confidence": "nominal",
+   "acq_date": "2026-03-20",
+   "acq_time": "0941"
+  }
+ ]
+}

@@ -1,0 +1,87 @@
+{
+ "data_note": "NOT YET TRAINED ON REAL LABELS. The previous numbers were produced with fallback/synthetic data and have been moved to previous_unverified; they must not be quoted as real model quality. Train src/train_eval.py on real Open-Meteo archive weather + real NASA FIRMS (or BIPAD) fire labels, then regenerate this file.",
+ "status": "not_trained_on_real_data",
+ "model_name": "No trained model file in repo (models/fire_rf.joblib absent). Dashboard risk currently uses a transparent dryness score on live Open-Meteo weather; see data/forecast_risk.json source field.",
+ "baseline_name": "days_since_rain > 10 (not yet evaluated on real labels)",
+ "train_seasons": [],
+ "test_season": null,
+ "model_metrics": null,
+ "baseline_metrics": null,
+ "feature_importance": [],
+ "previous_unverified": {
+  "train_seasons": [
+   "2023",
+   "2024"
+  ],
+  "test_season": "2025",
+  "model_name": "RandomForestClassifier (class_weight=balanced)",
+  "baseline_name": "days_since_rain > 10",
+  "model_metrics": {
+   "roc_auc": 0.8098,
+   "precision": 0.0169,
+   "recall": 0.4792,
+   "top_10_pct_hit_rate": 0.0169,
+   "base_fire_rate": 0.0035
+  },
+  "baseline_metrics": {
+   "roc_auc": 0.525,
+   "precision": 0.0035,
+   "recall": 0.3125,
+   "top_10_pct_hit_rate": 0.0022
+  },
+  "feature_importance": [
+   {
+    "feature": "rh_min",
+    "importance": 0.1937
+   },
+   {
+    "feature": "tmax",
+    "importance": 0.143
+   },
+   {
+    "feature": "tmax_3d",
+    "importance": 0.1113
+   },
+   {
+    "feature": "soil_moist",
+    "importance": 0.1089
+   },
+   {
+    "feature": "elevation",
+    "importance": 0.0903
+   },
+   {
+    "feature": "wind_speed",
+    "importance": 0.0631
+   },
+   {
+    "feature": "rain_30d",
+    "importance": 0.0576
+   },
+   {
+    "feature": "wind_dir",
+    "importance": 0.0542
+   },
+   {
+    "feature": "days_since_rain",
+    "importance": 0.052
+   },
+   {
+    "feature": "rain_14d",
+    "importance": 0.0419
+   },
+   {
+    "feature": "rain_7d",
+    "importance": 0.0311
+   },
+   {
+    "feature": "month",
+    "importance": 0.0297
+   },
+   {
+    "feature": "precip",
+    "importance": 0.0233
+   }
+  ]
+ }
+}

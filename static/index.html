@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nepal Fire &amp; Smoke Watch</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    --bg: #0c1014;
+    --panel: #141a21;
+    --panel-2: #1b232c;
+    --line: #26313d;
+    --text: #e6edf3;
+    --muted: #8b9bab;
+    --accent: #ff7a45;
+    --low: #2ea36b;
+    --medium: #f0a72c;
+    --high: #e5484d;
+    --wind: #6fc8ff;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 10px 18px;
+    background: linear-gradient(180deg, #161d25, #11171d);
+    border-bottom: 1px solid var(--line);
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { font-size: 16px; margin: 0; letter-spacing: 0.2px; font-weight: 600; }
+  .brand .flame { font-size: 18px; }
+  .brand small { color: var(--muted); font-size: 11.5px; }
+
+  .daybar { display: flex; gap: 6px; margin-left: auto; }
+  .daybar button {
+    background: var(--panel-2);
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .daybar button:hover { color: var(--text); border-color: #37485a; }
+  .daybar button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #10151a;
+    font-weight: 600;
+  }
+
+  #status { font-size: 12px; color: var(--muted); min-width: 120px; }
+  #status.error { color: var(--high); }
+
+  main { display: flex; flex: 1; min-height: 0; }
+  #map { flex: 1; min-width: 0; background: #dfe8ef; }
+  .place-label { background: transparent; border: none; box-shadow: none; color: #1d2b38;
+    font-size: 11px; font-weight: 600; text-shadow: 0 1px 2px #fff, 0 0 4px #fff; pointer-events: none; }
+  .place-label.city { font-size: 12px; font-weight: 700; color: #10202e; }
+  .country-label { background: transparent; border: none; box-shadow: none; color: #5b6b7a;
+    font-size: 14px; font-weight: 700; letter-spacing: 3px; text-shadow: 0 1px 3px #fff, 0 0 6px #fff; pointer-events: none; }
+  .leaflet-container { background: #0a0e12; font-family: inherit; }
+
+  aside {
+    width: 400px;
+    flex: 0 0 400px;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+    overflow-y: auto;
+    padding: 14px 16px 28px;
+  }
+  aside::-webkit-scrollbar { width: 8px; }
+  aside::-webkit-scrollbar-thumb { background: #2b3845; border-radius: 8px; }
+
+  .card {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .card h2 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin: 0 0 10px;
+    font-weight: 600;
+  }
+  .muted { color: var(--muted); }
+  .hint { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .badge.low { background: rgba(46, 163, 107, 0.18); color: #58d69a; }
+  .badge.medium { background: rgba(240, 167, 44, 0.18); color: #ffc257; }
+  .badge.high { background: rgba(229, 72, 77, 0.2); color: #ff7b7f; }
+
+  .cell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .cell-head .district { font-size: 18px; font-weight: 600; }
+  .kv { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #222d38; font-size: 13px; }
+  .kv:last-child { border-bottom: 0; }
+  .kv span:first-child { color: var(--muted); }
+  .reasons { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; color: #cfdae4; }
+
+  /* Phone preview */
+  .phone {
+    background: #0a0d11;
+    border: 1px solid #2a3542;
+    border-radius: 16px;
+    padding: 12px 10px;
+  }
+  .phone-bar { display: flex; justify-content: space-between; font-size: 11px; color: #6c7d8d; margin-bottom: 8px; }
+  .sms {
+    background: #1d2632;
+    border-radius: 12px 12px 12px 4px;
+    padding: 10px 12px;
+    line-height: 1.65;
+    font-size: 14.5px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .sms-meta { display: flex; justify-content: space-between; margin-top: 8px; font-size: 11px; color: #6c7d8d; }
+  .sms-en { margin-top: 10px; font-size: 12px; color: #9fb0bf; line-height: 1.6; }
+  .sms-en b { color: #c6d3de; font-weight: 600; }
+
+  /* Metrics */
+  .metric-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 12.5px; }
+  .metric-row.head { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 4px; }
+  .metric-row .model { color: #58d69a; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .metric-row .base { color: #9aa9b7; font-variant-numeric: tabular-nums; }
+  .bar-row { display: grid; grid-template-columns: 118px 1fr 34px; gap: 8px; align-items: center; font-size: 12px; margin-bottom: 6px; }
+  .bar { height: 7px; background: #222d38; border-radius: 6px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #ff9a5c, var(--accent)); border-radius: 6px; }
+  .bar-row .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .limits { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: #9aa9b7; line-height: 1.6; }
+  .limits li { margin-bottom: 3px; }
+
+  .legend {
+    position: absolute;
+    left: 10px;
+    bottom: 22px;
+    z-index: 500;
+    background: rgba(255, 255, 255, 0.95);
+    border: 2px solid #22313f;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 2;
+    white-space: nowrap;
+    color: #16222e;
+  }
+  .legend .sw { display: inline-block; width: 16px; height: 16px; border-radius: 4px; margin-right: 8px; vertical-align: middle; border: 2px solid #22313f; }
+  .legend .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #ff3b30; margin-right: 8px; border: 2px solid #7a100b; }
+  .wind-arrow { color: #0b5fa5; font-size: 19px; line-height: 19px; text-align: center;
+    text-shadow: 0 0 3px #fff, 0 0 5px #fff, 1px 1px 0 #fff, -1px -1px 0 #fff; }
+  .wind-arrow-dot { width: 7px; height: 7px; border-radius: 50%; background: #0b5fa5;
+    border: 2px solid #fff; box-shadow: 0 0 0 1px #0b5fa5; }
+
+  .leaflet-tooltip {
+    background: #101720;
+    border: 1px solid #2a3542;
+    color: #e6edf3;
+    box-shadow: none;
+    font-size: 12px;
+  }
+  .leaflet-tooltip::before { display: none; }
+
+  /* Chat */
+  .chat-log {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .msg {
+    padding: 9px 11px;
+    border-radius: 11px;
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg.user { background: #24303d; align-self: flex-end; border-bottom-right-radius: 3px; }
+  .msg.ai { background: #1a232e; border: 1px solid #24313d; border-bottom-left-radius: 3px; }
+  .msg.err { background: rgba(229, 72, 77, 0.12); border: 1px solid rgba(229, 72, 77, 0.4); color: #ff9ea0; }
+  .msg.pending { opacity: 0.6; font-style: italic; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .chips button {
+    background: #1e2833;
+    color: #a9b8c6;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .chips button:hover { color: var(--text); border-color: #37485a; }
+  .chat-input { display: flex; gap: 8px; margin-top: 10px; }
+  .chat-input input {
+    flex: 1;
+    min-width: 0;
+    background: #101720;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 9px 11px;
+    font: inherit;
+    font-size: 13px;
+  }
+  .chat-input input:focus { outline: none; border-color: #3d5470; }
+  .chat-input button {
+    background: var(--accent);
+    color: #10151a;
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .chat-input button:disabled { opacity: 0.55; cursor: default; }
+  .chat-status { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .chat-status a { color: var(--accent); }
+  #chatCard [hidden] { display: none !important; }
+  .chat-key input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .chat-controls { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .chat-controls select {
+    background: #101720; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12.5px; flex: 1; min-width: 0;
+  }
+  .chat-controls select:focus { outline: none; border-color: #3d5470; }
+  .listen-btn {
+    margin-top: 8px; background: #24303d; color: #cfdae4; border: 1px solid var(--line);
+    border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .listen-btn:hover { color: var(--text); border-color: #37485a; }
+  .listen-btn.speaking { background: var(--accent); color: #10151a; border-color: var(--accent); }
+
+  .my-place-row { display: flex; gap: 8px; margin-top: 10px; }
+  .my-place-row select, .my-place-row input {
+    flex: 1; min-width: 0; background: #101720; color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; font: inherit; font-size: 13px;
+  }
+  .my-place-row select:focus, .my-place-row input:focus { outline: none; border-color: #3d5470; }
+  .big-btn {
+    width: 100%; margin-top: 10px; background: var(--accent); color: #10151a; border: 0;
+    border-radius: 10px; padding: 12px 14px; font-weight: 700; font-size: 14px; cursor: pointer;
+  }
+  .big-btn:disabled { opacity: 0.55; cursor: default; }
+  .ghost-btn {
+    margin-top: 10px; width: 100%; background: #24303d; color: #cfdae4; border: 1px solid var(--line);
+    border-radius: 10px; padding: 10px 14px; font-weight: 600; font-size: 13px; cursor: pointer;
+  }
+  .user-pin { width: 30px; height: 30px; border-radius: 50%; background: #ff3b30; border: 4px solid #fff;
+    box-shadow: 0 0 0 3px #ff3b30, 0 2px 8px rgba(0,0,0,.45); color: #fff; font-size: 16px; line-height: 22px; text-align: center; }
+  .alert-banner {
+    position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 1200;
+    max-width: min(92vw, 620px); background: #b3122a; color: #fff; border: 4px solid #fff;
+    border-radius: 16px; padding: 16px 20px; text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.55);
+  }
+  .alert-banner h3 { margin: 0 0 6px; font-size: 20px; }
+  .alert-banner p { margin: 0 0 10px; font-size: 15px; line-height: 1.5; }
+  .alert-banner button { background: #fff; color: #b3122a; border: 0; border-radius: 999px;
+    padding: 10px 20px; font-weight: 800; font-size: 14px; cursor: pointer; }
+  @media (max-width: 900px) {
+    main { flex-direction: column; }
+    aside { width: auto; flex: 1 1 auto; border-left: 0; border-top: 1px solid var(--line); }
+    #map { flex: 0 0 52vh; }
+  }
+</style>
+</head>
+<body>
+<div id="alertBanner" class="alert-banner" hidden>
+  <h3 id="alertTitle">🔥 Fire near you!</h3>
+  <p id="alertText">Stay inside. Close doors and windows.</p>
+  <button id="alertStop" type="button">I hear you — stop the beep</button>
+</div>
+<div id="app">
+  <header>
+    <div class="brand">
+      <span class="flame">🔥</span>
+      <h1>Nepal Fire &amp; Smoke Watch</h1>
+      <small id="subtitle">Loading forecast…</small>
+    </div>
+    <div class="daybar" id="daybar">
+      <button data-day="0" class="active">Today</button>
+      <button data-day="1">+1 Day</button>
+      <button data-day="2">+2 Days</button>
+    </div>
+    <div id="status"></div>
+  </header>
+
+  <main>
+    <div id="map"></div>
+    <aside>
+      <section class="card" id="myPlaceCard">
+        <h2>📍 My place</h2>
+        <p class="hint">Tap the blue button. Your phone GPS finds you. Or pick your city or district below.</p>
+        <button class="big-btn" id="gpsBtn" type="button">📍 Find me with GPS</button>
+        <button class="ghost-btn" id="ipBtn" type="button">Rough place from internet (city only)</button>
+        <div class="my-place-row">
+          <select id="placeSelect" aria-label="Pick your place">
+            <option value="">Pick my place…</option>
+          </select>
+        </div>
+        <div id="myPlaceStatus" class="hint" style="margin-top:10px">No place yet. Pick one above, or tap GPS.</div>
+        <div id="myPlaceDetail"></div>
+      </section>
+
+      <section class="card" id="satCard">
+        <h2>Satellite photo</h2>
+        <p class="hint" id="satNote">Real space photo of Nepal (NASA). Copernicus Sentinel needs a free ESA key, so this app uses NASA's free photo service.</p>
+        <button class="ghost-btn" id="satBtn" type="button" disabled>Show satellite photo</button>
+      </section>
+
+      <section class="card" id="liveCard" hidden>
+        <h2>Air, weather and rivers at your place</h2>
+        <div id="liveDetail"></div>
+      </section>
+
+      <section class="card" id="sourcesCard">
+        <h2>Where the numbers come from</h2>
+        <div id="sourcesList"><p class="hint">Loading sources…</p></div>
+      </section>
+
+      <section class="card" id="detailCard">
+        <h2>Tap a place on the map</h2>
+        <p class="hint">Tap a coloured piece of Nepal to see if it is safe, careful or danger.</p>
+      </section>
+
+      <section class="card" id="chatCard">
+        <h2>Ask the data</h2>
+        <button class="ghost-btn" id="chatToggle" type="button">Show chat</button>
+        <div id="chatBody" hidden>
+        <div class="chat-log" id="chatLog">
+          <div class="msg ai">Ask me about this forecast, the smoke plumes or the model. I answer only from the loaded data.</div>
+        </div>
+        <div class="chat-controls">
+          <label for="chatLang">Answer language:</label>
+          <select id="chatLang">
+            <option value="auto">Auto (same as my question)</option>
+            <option value="ne">नेपाली (Nepali)</option>
+            <option value="en">English</option>
+            <option value="mai">मैथिली (Maithili)</option>
+          </select>
+        </div>
+        <div class="chips" id="chatChips">
+          <button data-q="Which districts are at highest risk and why?">Top risks</button>
+          <button data-q="Will smoke reach Kathmandu? From where and when?">Smoke to Kathmandu</button>
+          <button data-q="How good is the model, and what does the score mean?">Model quality</button>
+          <button data-q="What should a district officer do with this SMS alert?">What to do</button>
+        </div>
+        <div class="chat-input chat-key" id="chatKeyRow" hidden>
+          <input id="chatKey" type="password" placeholder="Paste a Gemini key (AIza…)" autocomplete="off" spellcheck="false" />
+          <button id="chatKeySave">Save</button>
+        </div>
+        <p class="chat-status" id="chatKeyHint" hidden>
+          Free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.
+          Save puts it in <code>.env</code> on this computer. Git ignores that file.
+        </p>
+        <div class="chat-input">
+          <input id="chatText" type="text" placeholder="Ask about this forecast…" autocomplete="off" />
+          <button id="chatSend">Send</button>
+        </div>
+        <div class="chat-status" id="chatStatus">Checking Gemini…</div>
+        <div class="chat-status"><a href="#" id="chatKeyChange" hidden>Change the key</a></div>
+        </div>
+      </section>
+
+
+      <section class="card">
+        <h2>Nepali SMS alert</h2>
+        <div class="phone">
+          <div class="phone-bar"><span>9:41</span><span>Nepal Alert • SMS</span></div>
+          <div class="sms" id="smsText">…</div>
+          <div class="sms-meta">
+            <span id="smsFlags">…</span>
+            <span id="smsCount">0/160</span>
+          </div>
+        </div>
+        <div class="sms-en" id="smsEn"><b>English:</b> …</div>
+      </section>
+
+      <section class="card">
+        <h2>Model &amp; evaluation</h2>
+        <div id="metrics"><p class="hint">Loading metrics…</p></div>
+      </section>
+    </aside>
+  </main>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  var BAND_COLOR = { low: "#2ea36b", medium: "#f0a72c", high: "#e5484d" };
+  var BAND_FILL = { low: 0.16, medium: 0.26, high: 0.38 };
+
+  var state = { day: 0, cells: [], fires: [], metrics: null, selected: null, border: null,
+    myPlace: null, myMarker: null, myCircle: null, places: [] };
+
+  var map = L.map("map", { zoomControl: true, minZoom: 6, maxZoom: 11, zoomSnap: 0.5 })
+    .fitBounds([[26.2, 79.6], [30.9, 88.6]], { padding: [14, 14] });
+
+  L.tileLayer(
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    { attribution: "&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors", maxZoom: 19 }
+  ).addTo(map);
+
+  var riskLayer = L.layerGroup().addTo(map);
+  var smokeLayer = L.layerGroup().addTo(map);
+  var windLayer = L.layerGroup().addTo(map);
+  var fireLayer = L.layerGroup().addTo(map);
+  var satelliteLayer = null;
+  var satelliteOn = false;
+
+  function loadSatellite() {
+    getJSON("/api/satellite").then(function (sat) {
+      var note = document.getElementById("satNote");
+      if (!sat || !sat.available || !sat.tile_url_template) {
+        if (note) note.textContent = "Satellite photo is not answering right now.";
+        return;
+      }
+      if (satelliteLayer) { map.removeLayer(satelliteLayer); satelliteLayer = null; }
+      satelliteLayer = L.tileLayer(sat.tile_url_template, {
+        attribution: "Satellite: NASA GIBS (MODIS/VIIRS true colour)", maxZoom: 9, opacity: 0.85
+      });
+      var btn = document.getElementById("satBtn");
+      if (note) note.textContent = "Real satellite photo from NASA (" + (sat.date || "") + ").";
+      if (btn) { btn.disabled = false; btn.onclick = function () {
+        if (!satelliteLayer) return;
+        if (satelliteOn) { map.removeLayer(satelliteLayer); satelliteOn = false; btn.textContent = "Show satellite photo"; }
+        else { satelliteLayer.addTo(map); satelliteOn = true; btn.textContent = "Hide satellite photo"; }
+      }; }
+    }).catch(function () {
+      var note = document.getElementById("satNote");
+      if (note) note.textContent = "Satellite photo is not answering right now.";
+    });
+  }
+
+  var borderLayer = L.layerGroup().addTo(map);
+  var placeLayer = L.layerGroup().addTo(map);
+  var myLayer = L.layerGroup().addTo(map);
+
+  function renderBorder(border) {
+    borderLayer.clearLayers();
+    placeLayer.clearLayers();
+    if (!border || border.length < 3) return;
+    state.border = border;
+    // Thick, sharp border. The line follows the exact Nepal shape,
+    // point by point (202 points from the server). Stacked lines make
+    // it bold: white glow outside, then thick black, then red centre.
+    L.polyline(border, {
+      color: "#26313d", weight: 3, opacity: 0.95, lineJoin: "round", lineCap: "round",
+      interactive: false
+    }).addTo(borderLayer);
+    var cities = [
+      ["Kathmandu", 27.7172, 85.3240], ["Pokhara", 28.2096, 83.9856],
+      ["Biratnagar", 26.4525, 87.2718], ["Birgunj", 27.0104, 84.8770],
+      ["Nepalgunj", 28.0500, 81.6167], ["Butwal", 27.7006, 83.4484],
+      ["Dhangadhi", 28.7093, 80.5847], ["Dharan", 26.8147, 87.2836],
+      ["Hetauda", 27.4282, 85.0322], ["Chitwan", 27.6834, 84.4333],
+      ["Ilam", 26.9109, 87.9234], ["Kakarbhitta", 26.6333, 88.0833],
+      ["Bhaktapur", 27.6722, 85.4279]
+    ];
+    cities.forEach(function (c) {
+      L.marker([c[1], c[2]], {
+        interactive: false,
+        icon: L.divIcon({
+          className: "place-label city", iconSize: [70, 16], iconAnchor: [35, -2],
+          html: c[0]
+        })
+      }).addTo(placeLayer);
+    });
+    [["INDIA", 26.35, 85.2], ["CHINA", 30.45, 85.6]].forEach(function (c) {
+      L.marker([c[1], c[2]], {
+        interactive: false,
+        icon: L.divIcon({
+          className: "country-label", iconSize: [90, 20], iconAnchor: [45, 10],
+          html: c[0]
+        })
+      }).addTo(placeLayer);
+    });
+    L.marker([28.3949, 84.124], {
+      interactive: false,
+      icon: L.divIcon({
+        className: "country-label", iconSize: [110, 20], iconAnchor: [55, 10],
+        html: "NEPAL"
+      })
+    }).addTo(placeLayer);
+  }
+
+  var legend = L.control({ position: "bottomleft" });
+  legend.onAdd = function () {
+    var div = L.DomUtil.create("div", "legend");
+    div.innerHTML =
+      '<div><span class="sw" style="background:' + BAND_COLOR.low + '"></span>🟢 Safe</div>' +
+      '<div><span class="sw" style="background:' + BAND_COLOR.medium + '"></span>🟡 Careful</div>' +
+      '<div><span class="sw" style="background:' + BAND_COLOR.high + '"></span>🔴 Danger</div>' +
+      '<div id="legendFireLine"><span class="dot"></span>🔥 Real fire now</div>' +
+      '<div><span style="color:#0b5fa5;font-size:15px">&#10148;</span> Wind way</div>';
+    return div;
+  };
+  legend.addTo(map);
+
+  /* ---------- helpers ---------- */
+
+  function dest(lat, lon, bearing, km) {
+    var R = 6371, d = km / R, b = (bearing * Math.PI) / 180;
+    var la1 = (lat * Math.PI) / 180, lo1 = (lon * Math.PI) / 180;
+    var la2 = Math.asin(Math.sin(la1) * Math.cos(d) + Math.cos(la1) * Math.sin(d) * Math.cos(b));
+    var lo2 = lo1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(la1),
+      Math.cos(d) - Math.sin(la1) * Math.sin(la2));
+    return [la2 * (180 / Math.PI), (((lo2 * (180 / Math.PI)) + 540) % 360) - 180];
+  }
+
+  function haversine(lat1, lon1, lat2, lon2) {
+    var R = 6371, toRad = Math.PI / 180;
+    var dLat = (lat2 - lat1) * toRad, dLon = (lon2 - lon1) * toRad;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function getJSON(url) {
+    return fetch(url).then(function (res) {
+      if (!res.ok) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          throw new Error(body.error || ("HTTP " + res.status));
+        });
+      }
+      return res.json();
+    });
+  }
+
+  function setStatus(text, isError) {
+    var el = document.getElementById("status");
+    el.textContent = text || "";
+    el.className = isError ? "error" : "";
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return "";
+    var parts = iso.split("-");
+    var d = new Date(Date.UTC(+parts[0], +parts[1] - 1, +parts[2]));
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
+
+  /* ---------- map layers ---------- */
+
+  var selectedRect = null;
+
+  function bandFace(band) {
+    if (band === "high") return ["\ud83d\udd34", "Danger"];
+    if (band === "medium") return ["\ud83d\udfe1", "Careful"];
+    return ["\ud83d\udfe2", "Safe"];
+  }
+
+  function bandWords(band) {
+    if (band === "high") return "Danger \u2014 fire may start here";
+    if (band === "medium") return "Careful \u2014 some danger here";
+    return "Safe \u2014 little danger here";
+  }
+
+  function renderRisk(cells, border) {
+    riskLayer.clearLayers();
+    state.cells = cells;
+    selectedRect = null;
+    if (border) renderBorder(border);
+    cells.forEach(function (cell) {
+      var color = BAND_COLOR[cell.risk_band] || "#4b5b6b";
+      var outside = cell.inside === false;
+      var fill = cell.area && cell.area.length > 2 ? cell.area : null;
+      var path;
+      if (cell.outside) {
+        // Threat-only outside square: very faint, never clickable.
+        path = L.rectangle(
+          [[cell.lat - 0.25, cell.lon - 0.25], [cell.lat + 0.25, cell.lon + 0.25]],
+          {
+            color: "#b7791f", weight: 2, opacity: 0.7,
+            fillColor: "#f6c453", fillOpacity: 0.12, interactive: false
+          }
+        );
+        path.bindTooltip(
+          "<b>\u26a0\ufe0f Smoke may come from " + (cell.country || "outside Nepal") + "</b><br/>" +
+          "Near " + (cell.district || "?") + "<br/>We watch this place for Nepal.",
+          { sticky: true }
+        );
+      } else if (fill) {
+        // Piece cut to the Nepal border shape. No square sticks out.
+        path = L.polygon(fill, {
+          color: "#5b6b7a",
+          weight: 0.6,
+          opacity: 0.35,
+          fillColor: color,
+          fillOpacity: 0.30,
+          interactive: true
+        });
+        var face = bandFace(cell.risk_band);
+        path.bindTooltip(
+          "<b>" + face[0] + " " + (cell.district || "?") + " \u2014 " + face[1] + "</b><br/>" +
+          bandWords(cell.risk_band) + "<br/>Tap for more.",
+          { sticky: true }
+        );
+        (function (rect, c) {
+          rect.on("click", function () {
+            if (selectedRect) selectedRect.setStyle({ weight: 0.6, opacity: 0.35, fillOpacity: 0.30 });
+            selectedRect = rect;
+            rect.setStyle({ weight: 2.5, opacity: 1, color: "#000000", fillOpacity: 0.45 });
+            showCell(c);
+          });
+        })(path, cell);
+      } else {
+        return; // no shape: do not draw a stray square
+      }
+      riskLayer.addLayer(path);
+    });
+  }
+
+  function renderWind(vectors) {
+    windLayer.clearLayers();
+    vectors.forEach(function (v) {
+      var drift = v.drift_dir; // direction smoke travels (already wind_dir + 180)
+      var speed = Math.min(Math.max(Number(v.wind_speed) || 0, 0), 30);
+      var strong = speed >= 15;
+      var length = strong ? 22 : 15; // km on the ground; long = strong wind
+      var tip = dest(v.lat, v.lon, drift, length);
+      L.polyline([[v.lat, v.lon], tip], {
+        color: "#0b5fa5", weight: strong ? 3 : 2, opacity: 0.85
+      }).addTo(windLayer);
+      L.marker([v.lat, v.lon], {
+        interactive: false,
+        icon: L.divIcon({
+          className: "", iconSize: [11, 11], iconAnchor: [5, 5],
+          html: '<div class="wind-arrow-dot"></div>'
+        })
+      }).addTo(windLayer);
+      L.marker(tip, {
+        interactive: false,
+        icon: L.divIcon({
+          className: "", iconSize: [22, 22], iconAnchor: [11, 11],
+          html: '<div class="wind-arrow" style="transform:rotate(' + drift + 'deg)">&#10148;</div>'
+        })
+      }).addTo(windLayer);
+    });
+  }
+
+  function renderSmoke(plumes) {
+    smokeLayer.clearLayers();
+    var cityHits = {};
+    var outsideHits = {};
+
+    // Nepal sources: one full cone per plume (as before).
+    plumes.forEach(function (p) {
+      if (p.source === "outside") return;
+      var span = Math.min(p.distance_km, 300);
+      var half = 18;
+      var left = dest(p.lat, p.lon, p.drift_dir - half, span);
+      var right = dest(p.lat, p.lon, p.drift_dir + half, span);
+
+      L.polygon([[p.lat, p.lon], left, right], {
+        color: "#ffb066", weight: 1, opacity: 0.55,
+        fillColor: "#ff8a3d", fillOpacity: 0.16
+      }).addTo(smokeLayer);
+
+      L.polyline([[p.lat, p.lon], [p.city_lat, p.city_lon]], {
+        color: "#ffb066", weight: 1.2, opacity: 0.7, dashArray: "5 6"
+      }).addTo(smokeLayer);
+
+      if (!cityHits[p.target_city] || cityHits[p.target_city].eta_hours > p.eta_hours) {
+        cityHits[p.target_city] = p;
+      }
+    });
+
+    // Outside sources (India / China side): the ring can flag many
+    // squares for one city. Keep only the earliest warning per city
+    // and country, drawn as one small marker and one dashed line.
+    plumes.forEach(function (p) {
+      if (p.source !== "outside") return;
+      var key = (p.country || "outside") + "|" + p.target_city;
+      if (!outsideHits[key] || outsideHits[key].eta_hours > p.eta_hours) {
+        outsideHits[key] = p;
+      }
+    });
+
+    Object.keys(outsideHits).forEach(function (key) {
+      var p = outsideHits[key];
+      L.polyline([[p.lat, p.lon], [p.city_lat, p.city_lon]], {
+        color: "#f59e0b", weight: 1.4, opacity: 0.8, dashArray: "3 6"
+      }).addTo(smokeLayer);
+      L.circleMarker([p.lat, p.lon], {
+        radius: 5, color: "#ffd166", weight: 2, fillColor: "#f59e0b", fillOpacity: 0.95
+      })
+        .bindTooltip(
+          "<b>\u26a0\ufe0f Smoke may come from " + (p.country || "outside Nepal") + "</b><br/>" +
+          "Near " + (p.district || "?") + " \u2192 " + p.target_city +
+          "<br/>Smoke may reach here in about " + Math.round(p.eta_hours) + " hours.",
+          { sticky: true }
+        )
+        .addTo(smokeLayer);
+    });
+
+    Object.keys(cityHits).forEach(function (name) {
+      var p = cityHits[name];
+      L.circleMarker([p.city_lat, p.city_lon], {
+        radius: 6, color: "#ffb066", weight: 2, fillColor: "#ff7a45", fillOpacity: 0.9
+      })
+        .bindTooltip(
+          "<b>" + name + "</b><br/>Smoke may reach here in about " + Math.round(p.eta_hours) + " hours.<br/>From " + p.district + ".",
+          { permanent: false }
+        )
+        .addTo(smokeLayer);
+    });
+  }
+
+  function renderFires(fires, isReal) {
+    fireLayer.clearLayers();
+    // Only live satellite fires are drawn. Demo or cached points are
+    // fake, so they never show as "fire now" and never beep.
+    state.fires = isReal ? (fires || []) : [];
+    state.firesReal = !!isReal;
+    state.fires.forEach(function (f) {
+      L.circleMarker([f.lat, f.lon], {
+        radius: 3.6, color: "#ff3b30", weight: 1, fillColor: "#ff3b30", fillOpacity: 0.95
+      })
+        .bindTooltip("<b>\ud83d\udd25 Real fire seen from satellite</b><br/>Heat score: " + (f.brightness || "?") + "<br/>Surety: " + (f.confidence || "?") + "<br/>Seen at: " + (f.acq_date || "") + " " + (f.acq_time || "") + "<br/>Cause: " + (f.cause || "Not told by satellite. Cause is not guessed."))
+        .addTo(fireLayer);
+    });
+  }
+
+  /* ---------- panel ---------- */
+
+  function showCell(cell) {
+    state.selected = cell;
+    var nearby = state.fires.filter(function (f) {
+      return haversine(cell.lat, cell.lon, f.lat, f.lon) < 30;
+    }).length;
+    var face = bandFace(cell.risk_band);
+    var fireLine = !state.firesReal
+      ? "Live fire data is off. This app shows no fire here."
+      : nearby > 0
+        ? "\ud83d\udd25 " + nearby + (nearby === 1 ? " real fire" : " real fires") + " near here now."
+        : "No live fire is seen near here now.";
+    var whyParts = cell.why_risk || cell.top_reasons || [];
+    var whyLine = whyParts.length ? "Why this risk: " + whyParts.join(". ") + "." : "";
+    var nearFires = state.fires.filter(function (f) { return haversine(cell.lat, cell.lon, f.lat, f.lon) < 30; });
+    var causeLine = !state.firesReal ? "Cause: no live fire data, so no cause is shown."
+      : nearFires.length ? "Cause: " + (nearFires[0].cause || "Not told by satellite. Cause is not guessed.")
+      : "Cause: no fire seen here now, so there is no cause to show.";
+    var rainLine = Number(cell.features.days_since_rain) >= 10
+      ? "It has not rained here for " + cell.features.days_since_rain + " days. Dry land can catch fire easily."
+      : "Rain fell here not long ago. Wet land is safer.";
+    document.getElementById("detailCard").innerHTML =
+      "<h2>\ud83d\uddfa\ufe0f You tapped here</h2>" +
+      '<div class="cell-head"><span class="district">' + face[0] + " " + (cell.district || "?") + '</span>' +
+      '<span class="badge ' + cell.risk_band + '">' + face[1] + "</span></div>" +
+      '<div style="margin:8px 0 10px" class="muted">' + bandWords(cell.risk_band) + "</div>" +
+      '<div class="kv"><span>\ud83d\udd25 Fire near here</span><b>' + nearby + "</b></div>" +
+      '<div class="kv"><span>\ud83c\udf2c\ufe0f Wind</span><b>' + cell.wind_speed + " km/h \u2014 smoke goes across the map the way the blue arrows point</b></div>" +
+      '<div class="kv"><span>\ud83c\udf21\ufe0f Hot today</span><b>' + cell.features.tmax + " &deg;C</b></div>" +
+      '<div class="kv"><span>\ud83d\udca7 Rain in 30 days</span><b>' + cell.features.rain_30d + " mm</b></div>" +
+      '<p style="margin:12px 0 0;font-size:14px;line-height:1.7"><b>' + whyLine + "</b><br/>" + fireLine + "<br/>" + causeLine + "<br/>" + rainLine + "</p>" +
+      '<p style="margin:8px 0 0;font-size:12px;color:var(--muted)">Place code for grown-ups: ' + cell.cell_id + "</p>";
+  }
+
+  function renderAlert(alert) {
+    var smsEl = document.getElementById("smsText");
+    smsEl.textContent = alert.sms;
+    document.getElementById("smsEn").innerHTML = "<b>English:</b> " + alert.sms_en;
+    document.getElementById("smsCount").textContent = alert.char_count + "/" + alert.limit;
+    document.getElementById("smsCount").style.color = alert.char_count > alert.limit ? "#ff7b7f" : "#6c7d8d";
+
+    var flags = [];
+    if (alert.has_high_risk) flags.push(alert.districts.length + " high-risk district" + (alert.districts.length === 1 ? "" : "s"));
+    if (alert.has_smoke) flags.push("smoke → " + alert.cities.join(", "));
+    document.getElementById("smsFlags").textContent = flags.length ? flags.join(" · ") : "No alert needed";
+  }
+
+  function renderMetrics(m) {
+    var box = document.getElementById("metrics");
+    if (!m || !m.model_metrics) {
+      var note = (m && m.data_note) ? m.data_note : "No real trained-model score yet.";
+      box.innerHTML = '<p class="hint">' + esc(note) + '</p>' +
+        '<p class="hint">Risk colours now come from a transparent dryness score on live Open-Meteo weather (rain, humidity, heat, dry days). A real trained model needs real FIRMS fire labels first.</p>';
+      return;
+    }
+    var rows = [
+      ["ROC-AUC", m.model_metrics.roc_auc, m.baseline_metrics.roc_auc],
+      ["Top-10% hit rate", m.model_metrics.top_10_pct_hit_rate, m.baseline_metrics.top_10_pct_hit_rate],
+      ["Precision", m.model_metrics.precision, m.baseline_metrics.precision],
+      ["Recall", m.model_metrics.recall, m.baseline_metrics.recall]
+    ];
+    var html = '<div class="metric-row head"><span>Score</span><span>Model</span><span>Baseline</span></div>';
+    rows.forEach(function (r) {
+      html += '<div class="metric-row"><span>' + r[0] + '</span><span class="model">' +
+        r[1].toFixed(2) + '</span><span class="base">' + r[2].toFixed(2) + '</span></div>';
+    });
+
+    html += '<p style="margin:14px 0 8px;font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)">Feature importance</p>';
+    var maxImp = Math.max.apply(null, m.feature_importance.map(function (f) { return f.importance; }));
+    m.feature_importance.forEach(function (f) {
+      html += '<div class="bar-row"><span>' + f.feature + '</span>' +
+        '<span class="bar"><i style="width:' + ((f.importance / maxImp) * 100).toFixed(1) + '%"></i></span>' +
+        '<span class="val">' + f.importance.toFixed(2) + '</span></div>';
+    });
+
+    html += '<div style="margin-top:12px;font-size:11.5px;color:var(--muted);line-height:1.6">' +
+      m.model_name + '<br/>Trained ' + m.train_seasons.join(" + ") + ' · tested ' + m.test_season +
+      '<br/>Baseline: ' + m.baseline_name + '</div>';
+
+    html += '<ul class="limits">' +
+      '<li>Predicts favourable conditions, not who lights a fire.</li>' +
+      '<li>No PM&#8322;.&#8325; claim: the smoke layer is a simple drift estimate.</li>' +
+      '<li>Satellites miss fires under cloud and between passes.</li>' +
+      '<li>Proof of concept with 2–3 seasons, not an operational system.</li>' +
+      '</ul>';
+
+    box.innerHTML = html;
+  }
+
+  /* ---------- chat ---------- */
+
+  var chatHistory = [];
+
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  var SPEECH_LANG = { en: "en-US", ne: "ne-NP", mai: "ne-NP" };
+  var speakingBtn = null;
+  var speakingAudio = null;
+  var speakingAudioUrl = "";
+
+  function stopSpeaking() {
+    if (speakingAudio) {
+      try { speakingAudio.pause(); } catch (e) { /* already stopped */ }
+      speakingAudio = null;
+    }
+    if (speakingAudioUrl) { URL.revokeObjectURL(speakingAudioUrl); speakingAudioUrl = ""; }
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (speakingBtn) { speakingBtn.classList.remove("speaking"); speakingBtn.textContent = "🔊 Listen"; speakingBtn = null; }
+  }
+
+  function detectSpeechLang(text) {
+    var sel = document.getElementById("chatLang").value;
+    if (SPEECH_LANG[sel]) return SPEECH_LANG[sel];
+    if (/[\u0900-\u097F]/.test(text)) return "ne-NP";
+    return "en-US";
+  }
+
+  function cleanForSpeech(text) {
+    return String(text)
+      .replace(/[*`#]/g, " ")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Browser voice, only as a fallback if the clear server voice fails.
+  // Prefer an exact-language online (neural) voice over a local robot voice.
+  function browserSpeak(clean, lang, btn) {
+    if (!("speechSynthesis" in window)) {
+      btn.classList.remove("speaking");
+      btn.textContent = "🔊 Listen";
+      speakingBtn = null;
+      return;
+    }
+    var utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = lang;
+    utter.rate = 0.92;
+    utter.pitch = 1.0;
+    var voices = window.speechSynthesis.getVoices() || [];
+    var want = voices.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(lang.slice(0, 2)) === 0; });
+    var online = want.filter(function (v) { return !v.localService && v.lang.toLowerCase() === lang.toLowerCase(); })[0];
+    var exact = want.filter(function (v) { return v.lang.toLowerCase() === lang.toLowerCase(); })[0];
+    var voice = online || exact || want[0];
+    if (voice) utter.voice = voice;
+    utter.onend = stopSpeaking;
+    utter.onerror = stopSpeaking;
+    speakingBtn = btn;
+    btn.classList.add("speaking");
+    btn.textContent = "⏹ Stop";
+    window.speechSynthesis.speak(utter);
+  }
+
+  function speakText(text, btn) {
+    if (speakingBtn === btn) { stopSpeaking(); return; }
+    stopSpeaking();
+    var clean = cleanForSpeech(text);
+    if (!clean) return;
+    var lang = detectSpeechLang(clean);
+    var sel = document.getElementById("chatLang").value;
+    speakingBtn = btn;
+    btn.classList.add("speaking");
+    btn.textContent = "⏳ Voicing…";
+    // Clear neural voice made on the server (works in Nepali and English).
+    fetch("/api/speech", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean, language: sel === "auto" ? null : sel })
+    })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("voice unavailable");
+        return resp.blob();
+      })
+      .then(function (blob) {
+        if (speakingBtn !== btn) return; // user pressed Stop while loading
+        speakingAudioUrl = URL.createObjectURL(blob);
+        speakingAudio = new Audio(speakingAudioUrl);
+        speakingAudio.onended = stopSpeaking;
+        speakingAudio.onerror = function () { stopSpeaking(); browserSpeak(clean, lang, btn); };
+        btn.textContent = "⏹ Stop";
+        var played = speakingAudio.play();
+        if (played && played.catch) {
+          played.catch(function () {
+            if (speakingBtn === btn) { stopSpeaking(); browserSpeak(clean, lang, btn); }
+          });
+        }
+      })
+      .catch(function () {
+        if (speakingBtn === btn) browserSpeak(clean, lang, btn);
+      });
+  }
+  if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+
+  function addListenButton(el, text) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "listen-btn";
+    btn.textContent = "🔊 Listen";
+    btn.addEventListener("click", function () { speakText(text, btn); });
+    el.appendChild(document.createElement("br"));
+    el.appendChild(btn);
+    return btn;
+  }
+
+  function addMsg(role, text, extraClass, withListen) {
+    var log = document.getElementById("chatLog");
+    var el = document.createElement("div");
+    el.className = "msg " + role + (extraClass ? " " + extraClass : "");
+    el.innerHTML = escapeHtml(text).replace(/\n/g, "<br/>");
+    if (withListen) addListenButton(el, text);
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  }
+
+  function setChatStatus(text, isError) {
+    var el = document.getElementById("chatStatus");
+    el.textContent = text || "";
+    el.style.color = isError ? "var(--high)" : "var(--muted)";
+  }
+
+  function askChat(question) {
+    var input = document.getElementById("chatText");
+    var send = document.getElementById("chatSend");
+    var text = (question || input.value || "").trim();
+    if (!text) return;
+
+    input.value = "";
+    stopSpeaking();
+    addMsg("user", text);
+    var payload = {
+      message: text,
+      day: state.day,
+      cell_id: state.selected ? state.selected.cell_id : null,
+      history: chatHistory.slice(0, -1).slice(-6),
+      language: (function () { var v = document.getElementById("chatLang").value; return v === "auto" ? null : v; })()
+    };
+    chatHistory.push({ role: "user", text: text });
+
+    send.disabled = true;
+    var pending = addMsg("ai", "Thinking…", "pending");
+    setChatStatus("Asking Gemini…");
+    payload.stream = true;
+
+    function showErr(text) {
+      pending.remove();
+      addMsg("ai", text, "err");
+      setChatStatus("Gemini is not set up yet.", true);
+    }
+
+    fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
+      .then(function (res) {
+        if (!res.ok) {
+          return res.json().catch(function () { return {}; }).then(function (body) {
+            showErr((body.error || "Chat failed.") + (body.setup ? "\n" + body.setup : ""));
+            throw new Error("done");
+          });
+        }
+        var reader = res.body.getReader();
+        var decoder = new TextDecoder();
+        var full = "";
+        var finished = false;
+        function finish(model) {
+          if (finished) return;
+          finished = true;
+          var answer = full.trim();
+          if (!answer) { showErr("Gemini gave an empty answer. Please try again."); return; }
+          pending.classList.remove("pending");
+          pending.innerHTML = escapeHtml(answer).replace(/\n/g, "<br/>");
+          addListenButton(pending, answer);
+          chatHistory.push({ role: "model", text: answer });
+          if (model) setChatStatus("Answered by " + model + " · data for " + state.day);
+        }
+        function pump() {
+          return reader.read().then(function (step) {
+            if (step.done) { finish(""); return full; }
+            var text = decoder.decode(step.value, { stream: true });
+            var cut = text.indexOf("\u0000");
+            if (cut >= 0) {
+              if (text.slice(0, cut)) full += text.slice(0, cut);
+              var tail = text.slice(cut + 1);
+              if (tail.indexOf("ERROR:") === 0) { showErr(tail.slice(6)); finished = true; return ""; }
+              finish(tail.split(":")[1] || "Gemini");
+              return full;
+            }
+            full += text;
+            pending.textContent = full;
+            return pump();
+          });
+        }
+        return pump().then(function () { finished = true; });
+      })
+      .catch(function (err) {
+        if (err.message !== "done") {
+          pending.remove();
+          addMsg("ai", "Network error: " + err.message, "err");
+          setChatStatus("Could not reach the server.", true);
+        }
+      })
+      .then(function () {
+        send.disabled = false;
+        input.focus();
+      });
+  }
+
+  document.getElementById("chatToggle").addEventListener("click", function () {
+    var body = document.getElementById("chatBody");
+    var open = body.hidden;
+    body.hidden = !open;
+    this.textContent = open ? "Hide chat" : "Show chat";
+    if (open) document.getElementById("chatText").focus();
+  });
+  document.getElementById("chatSend").addEventListener("click", function () { askChat(); });
+  document.getElementById("chatText").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") askChat();
+  });
+  document.getElementById("chatChips").addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-q]");
+    if (button) askChat(button.getAttribute("data-q"));
+  });
+
+  function showKeyRow(show) {
+    document.getElementById("chatKeyRow").hidden = !show;
+    document.getElementById("chatKeyHint").hidden = !show;
+    document.getElementById("chatKeyChange").hidden = show;
+    if (show) document.getElementById("chatKey").focus();
+  }
+
+  function applyKeyStatus(status) {
+    if (status.configured) {
+      showKeyRow(false);
+      setChatStatus("Gemini " + status.model + " · key " + (status.hint || "") + " · answers use the loaded forecast");
+    } else {
+      showKeyRow(true);
+      setChatStatus("No Gemini key yet. Paste one below to switch the chat on.", true);
+    }
+  }
+
+  function saveKey() {
+    var input = document.getElementById("chatKey");
+    var button = document.getElementById("chatKeySave");
+    var key = (input.value || "").trim();
+    if (!key) return;
+
+    button.disabled = true;
+    setChatStatus("Saving the key…");
+    fetch("/api/chat/key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: key })
+    })
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, body: body }; });
+      })
+      .then(function (result) {
+        if (!result.ok) {
+          setChatStatus(result.body.error || "Could not save the key.", true);
+          return;
+        }
+        input.value = "";
+        applyKeyStatus(result.body);
+      })
+      .catch(function () { setChatStatus("Could not reach the server.", true); })
+      .then(function () { button.disabled = false; });
+  }
+
+  document.getElementById("chatKeySave").addEventListener("click", saveKey);
+  document.getElementById("chatKey").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") saveKey();
+  });
+  document.getElementById("chatKeyChange").addEventListener("click", function (event) {
+    event.preventDefault();
+    showKeyRow(true);
+  });
+
+  fetch("/api/chat")
+    .then(function (res) { return res.json(); })
+    .then(applyKeyStatus)
+    .catch(function () { setChatStatus("", true); });
+
+  /* ---------- my place: GPS, rough IP place, pick a place ---------- */
+
+  var beepTimer = null;
+  var audioCtx = null;
+  var alertedForPlace = "";
+
+  function beepOnce() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var t0 = audioCtx.currentTime;
+      [0, 0.28].forEach(function (off) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = "square";
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, t0 + off);
+        gain.gain.exponentialRampToValueAtTime(0.35, t0 + off + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.22);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(t0 + off); osc.stop(t0 + off + 0.25);
+      });
+    } catch (e) { /* sound blocked: the red banner still shows */ }
+  }
+
+  function startBeeps() {
+    stopBeeps();
+    beepOnce();
+    beepTimer = window.setInterval(beepOnce, 2200);
+  }
+
+  function stopBeeps() {
+    if (beepTimer) { window.clearInterval(beepTimer); beepTimer = null; }
+  }
+
+  function hideAlertBanner() {
+    document.getElementById("alertBanner").hidden = true;
+    stopBeeps();
+  }
+
+  function showAlertBanner(info) {
+    var banner = document.getElementById("alertBanner");
+    var title = document.getElementById("alertTitle");
+    var text = document.getElementById("alertText");
+    // Only called for a REAL live fire near the user. Predicted
+    // smoke or risk alone never opens this banner and never beeps.
+    title.textContent = "\ud83d\udd25 Real fire near you!";
+    text.textContent = "A live satellite fire is about " + Math.round(info.nearest_fire_km || 0) + " km from you at " +
+      (info.district || "your place") + ". Stay inside. Close doors and windows. Do not go to the forest.";
+    banner.hidden = false;
+    startBeeps();
+  }
+
+  function setMyPlaceStatus(html) {
+    document.getElementById("myPlaceStatus").innerHTML = html;
+  }
+
+  function esc(s) { return escapeHtml(s == null ? "" : s); }
+  function num(v, unit) { return (v === null || v === undefined || v === "") ? "\u2014" : esc(v) + (unit || ""); }
+
+  function renderLiveFacts(info) {
+    var card = document.getElementById("liveCard");
+    var box = document.getElementById("liveDetail");
+    if (!card || !box) return;
+    var live = (info && info.live) || {};
+    if (!live.weather_now && !live.air_quality && !live.rivers) { card.hidden = true; return; }
+    card.hidden = false;
+    var html = "";
+    var w = live.weather_now;
+    if (w) {
+      html += "<p><b>Weather now</b> (Open-Meteo): " + num(w.temperature_c, "\u00b0C") +
+        ", humidity " + num(w.humidity_pct, "%") + ", wind " + num(w.wind_kmh, " km/h") +
+        ", rain " + num(w.rain_mm, " mm") + ", pressure " + num(w.pressure_hpa, " hPa") + ".</p>";
+    }
+    var a = live.air_quality;
+    if (a) {
+      html += "<p><b>Air</b> (Open-Meteo): AQI " + num(a.european_aqi) +
+        " (US " + num(a.us_aqi) + "), dust PM2.5 " + num(a.pm25_ugm3, " \u00b5g/m\u00b3") +
+        ", PM10 " + num(a.pm10_ugm3, " \u00b5g/m\u00b3") + ".</p>";
+    }
+    if (live.elevation && live.elevation.elevation_m != null) {
+      html += "<p><b>Height:</b> " + num(Math.round(live.elevation.elevation_m), " m above sea level") + " (Open-Elevation).</p>";
+    }
+    if (live.place && live.place.display_name) {
+      html += "<p><b>Place name:</b> " + esc(live.place.display_name) + " (Nominatim / OpenStreetMap).</p>";
+    }
+    var r = live.rivers;
+    if (r && r.stations && r.stations.length) {
+      html += "<p><b>Rivers in " + esc(r.district || "your district") + "</b> (DHM Nepal): worst level <b>" +
+        esc(r.worst_status || "below warning") + "</b>. " +
+        r.stations.slice(0, 3).map(function (s) { return esc(s.name) + " " + num(s.water_level_m, " m"); }).join("; ") + ".</p>" +
+        "<p class='hint'>DHM river feed has no map points, so rivers are listed by district, not pinned.</p>";
+    } else if (r) {
+      html += "<p class='hint'>" + esc(r.note || "No river report for this district right now.") + "</p>";
+    }
+    box.innerHTML = html || "<p class='hint'>Live facts are not answering right now.</p>";
+  }
+
+  function loadSources() {
+    getJSON("/api/sources").then(function (data) {
+      var box = document.getElementById("sourcesList");
+      if (!box) return;
+      var html = "";
+      (data.sources || []).forEach(function (s) {
+        var mark = s.status === "live" ? "\u2705" : s.status === "key" ? "\ud83d\udd11" : "\u2014";
+        html += "<p>" + mark + " <b>" + esc(s.name) + "</b> \u2014 " + esc(s.what) + "</p>";
+      });
+      if (data.firms_note) html += "<p class='hint'>" + esc(data.firms_note) + "</p>";
+      box.innerHTML = html || "<p class='hint'>Could not load the source list.</p>";
+    }).catch(function () {
+      var box = document.getElementById("sourcesList");
+      if (box) box.innerHTML = "<p class='hint'>Source list is not answering right now.</p>";
+    });
+  }
+
+  function drawMyPlace(info, zoom) {
+    state.myPlace = info;
+    myLayer.clearLayers();
+    var latlng = [info.lat, info.lon];
+    state.myCircle = L.circle(latlng, {
+      radius: 30000, color: "#ff3b30", weight: 2, opacity: 0.7,
+      fillColor: "#ff3b30", fillOpacity: 0.07, interactive: false
+    }).addTo(myLayer);
+    state.myCircle.bindTooltip("30 km around you. A real fire inside this circle beeps.", { sticky: true });
+    state.myMarker = L.marker(latlng, {
+      icon: L.divIcon({
+        className: "", iconSize: [30, 30], iconAnchor: [15, 15],
+        html: '<div class="user-pin">\ud83d\udccd</div>'
+      })
+    }).addTo(myLayer);
+    state.myMarker.bindTooltip("<b>You are here</b><br/>" + (info.label || info.district || ""), { sticky: true });
+    if (zoom) map.setView(latlng, Math.max(map.getZoom(), 8));
+    var near = info.nearest_fire_km;
+    var fireNote = !info.fires_real
+      ? "Live fire data is off, so no fire check here."
+      : info.level === "fire-near"
+        ? "\ud83d\udd25 <b>Real fire near you.</b> About " + Math.round(near || 0) + " km away. Stay inside."
+        : "No real fire within 30 km.";
+    var lines =
+      "<p style='margin:10px 0 0;font-size:14px;line-height:1.7'>" +
+      (info.level === "smoke-coming"
+        ? "\ud83d\udca8 <b>Smoke may come later.</b> No beep. Close windows if it arrives."
+        : info.level === "high-risk"
+          ? "\ud83d\udd34 <b>Danger here.</b> Fire may start. No real fire yet."
+          : info.level === "careful"
+            ? "\ud83d\udfe1 <b>Careful here.</b> Some danger."
+            : info.level === "fire-near" ? fireNote : "\ud83d\udfe2 <b>Safe here.</b>") +
+      "<br/>" + fireNote +
+      (info.smoke && info.level !== "smoke-coming" ? "<br/>Smoke may come from " + (info.smoke.from_district || "?") + " in about " + Math.round(info.smoke.eta_hours) + " h." : "") +
+      "</p>";
+    document.getElementById("myPlaceDetail").innerHTML = lines;
+    renderLiveFacts(info);
+    if (info.beep) {
+      var key = info.lat + "," + info.lon + "," + info.level;
+      if (alertedForPlace !== key) { alertedForPlace = key; showAlertBanner(info); }
+    } else {
+      hideAlertBanner();
+    }
+  }
+
+  function askNearby(lat, lon, label, source) {
+    setMyPlaceStatus("Checking fire and smoke near you\u2026");
+    return fetch("/api/nearby", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lat: lat, lon: lon, day: state.day })
+      }).then(function (r) { return r.json(); }).then(function (info) {
+        info.label = label || info.district || "";
+        info.source = source;
+        drawMyPlace(info, true);
+        if (source === "gps") {
+          setMyPlaceStatus("<b>GPS found you:</b> " + info.lat + ", " + info.lon + " \u00b7 " + (info.district || ""));
+        } else if (source === "ip") {
+          setMyPlaceStatus("<b>Rough place:</b> " + (info.label || info.district || "") + " (city only, not exact).");
+        } else {
+          setMyPlaceStatus("<b>Your place:</b> " + (info.label || info.district || ""));
+        }
+        return info;
+      }).catch(function (err) {
+      setMyPlaceStatus("Could not check this place: " + err.message);
+    });
+  }
+
+  function useGPS() {
+    var btn = document.getElementById("gpsBtn");
+    if (!("geolocation" in navigator)) {
+      setMyPlaceStatus("This browser has no GPS. Pick your place below.");
+      return;
+    }
+    btn.disabled = true;
+    setMyPlaceStatus("Finding you with GPS\u2026 allow location if the browser asks.");
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      btn.disabled = false;
+      askNearby(pos.coords.latitude, pos.coords.longitude, "You (GPS)", "gps");
+    }, function (err) {
+      btn.disabled = false;
+      setMyPlaceStatus("GPS did not work (" + err.message + "). Pick your place below, or tap the rough-place button.");
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+  }
+
+  function useIP() {
+    setMyPlaceStatus("Finding the rough city from your internet connection\u2026");
+    getJSON("/api/mylocation").then(function (res) {
+      if (!res.ok || res.lat === undefined) {
+        alertedForPlace = "";
+        setMyPlaceStatus(res.message || "No rough place found. Use GPS or pick your place below.");
+        return;
+      }
+      var label = [res.city, res.region, res.country].filter(Boolean).join(", ");
+      askNearby(res.lat, res.lon, label || res.district || "Rough place", "ip");
+    }).catch(function () {
+      setMyPlaceStatus("Rough place did not work. Use GPS or pick your place below.");
+    });
+  }
+
+  function fillPlaceSelect() {
+    var sel = document.getElementById("placeSelect");
+    var places = {};
+    (state.cells || []).forEach(function (c) {
+      if (c.district) places[c.district] = true;
+    });
+    var names = Object.keys(places).sort();
+    state.places = names;
+    names.forEach(function (name) {
+      var opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    });
+    // Add big cities too (they are easy to find on the map).
+    [["Kathmandu",27.7172,85.3240],["Pokhara",28.2096,83.9856],["Biratnagar",26.4525,87.2718],
+     ["Birgunj",27.0104,84.8770],["Nepalgunj",28.0500,81.6167],["Butwal",27.7006,83.4484],
+     ["Dhangadhi",28.7093,80.5847],["Dharan",26.8147,87.2836],["Hetauda",27.4282,85.0322]
+    ].forEach(function (c) {
+      if (places[c[0]]) return;
+      var opt = document.createElement("option");
+      opt.value = "city:" + c[0];
+      opt.textContent = c[0] + " (city)";
+      opt.dataset.lat = c[1]; opt.dataset.lon = c[2];
+      sel.appendChild(opt);
+    });
+  }
+
+  function pickPlaceFromSelect() {
+    var sel = document.getElementById("placeSelect");
+    var val = sel.value;
+    if (!val) return;
+    if (val.indexOf("city:") === 0) {
+      var opt = sel.options[sel.selectedIndex];
+      askNearby(parseFloat(opt.dataset.lat), parseFloat(opt.dataset.lon), val.slice(5), "picked");
+      return;
+    }
+    // District: use its cell centre (worst cell for that district today).
+    var best = null;
+    (state.cells || []).forEach(function (c) {
+      if (c.district === val && !best) best = c;
+      if (c.district === val && best && Number(c.risk_score) > Number(best.risk_score)) best = c;
+    });
+    if (best) askNearby(best.lat, best.lon, val, "picked");
+  }
+
+  document.getElementById("gpsBtn").addEventListener("click", useGPS);
+  document.getElementById("ipBtn").addEventListener("click", useIP);
+  document.getElementById("placeSelect").addEventListener("change", pickPlaceFromSelect);
+  document.getElementById("alertStop").addEventListener("click", function () {
+    document.getElementById("alertBanner").hidden = true;
+    stopBeeps();
+  });
+
+  /* ---------- day loading ---------- */
+
+  function loadDay(day) {
+    state.day = day;
+    setStatus("Loading…");
+    return Promise.all([
+      getJSON("/api/risk?day=" + day),
+      getJSON("/api/wind?day=" + day),
+      getJSON("/api/smoke?day=" + day),
+      getJSON("/api/alert?day=" + day)
+    ]).then(function (results) {
+      var risk = results[0], wind = results[1], smoke = results[2], alert = results[3];
+      renderRisk(risk.cells || [], risk.border || state.border);
+      renderWind(wind.vectors || []);
+      renderSmoke((smoke.plumes || []).concat(risk.threats || []));
+      renderAlert(alert);
+
+      var labels = ["Today", "+1 day", "+2 days"];
+      var allCells = risk.cells || [];
+      var nepalCells = allCells.filter(function (c) { return !c.outside; }).length;
+      var allPlumes = smoke.plumes || [];
+      var nepalPlumes = allPlumes.filter(function (p) { return p.source !== "outside"; }).length;
+      var threats = risk.threats || allPlumes.filter(function (p) { return p.source === "outside"; });
+      var threatPlaces = {};
+      threats.forEach(function (p) { threatPlaces[(p.country || "") + "|" + p.target_city] = true; });
+      var threatCount = Object.keys(threatPlaces).length;
+      document.getElementById("subtitle").textContent =
+        labels[day] + " \u00b7 " + fmtDate(risk.date) + " \u00b7 " + nepalCells + " places in Nepal" +
+        (state.firesReal ? " \u00b7 " + (state.fires.length) + " real fire" + (state.fires.length === 1 ? "" : "s") + " now" : " \u00b7 live fire data off") +
+        (nepalPlumes ? " \u00b7 " + nepalPlumes + " smoke warning" + (nepalPlumes === 1 ? "" : "s") : "");
+
+      if (state.selected) {
+        var updated = (risk.cells || []).filter(function (c) { return c.cell_id === state.selected.cell_id; })[0];
+        if (updated) showCell(updated);
+      }
+      setStatus("");
+      if (!state.places.length) fillPlaceSelect();
+      if (state.myPlace && state.myPlace.source !== "manual") {
+        // keep the danger check fresh for the selected day/place
+        askNearby(state.myPlace.lat, state.myPlace.lon, state.myPlace.label || state.myPlace.district || "", state.myPlace.source || "picked");
+      }
+    }).catch(function (err) {
+      setStatus("Data error: " + err.message, true);
+    });
+  }
+
+  document.getElementById("daybar").addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-day]");
+    if (!button) return;
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function (b) { b.classList.remove("active"); });
+    button.classList.add("active");
+    loadDay(parseInt(button.getAttribute("data-day"), 10));
+  });
+
+  Promise.all([getJSON("/api/fires"), getJSON("/api/metrics")])
+    .then(function (results) {
+      renderFires(results[0].fires || [], !!results[0].is_real);
+      var fireLineEl = document.getElementById("legendFireLine");
+      if (fireLineEl && !results[0].is_real) fireLineEl.style.display = "none";
+      if (state.myPlace) {
+        askNearby(state.myPlace.lat, state.myPlace.lon, state.myPlace.label || state.myPlace.district || "", state.myPlace.source || "picked");
+      }
+      state.metrics = results[1];
+      renderMetrics(results[1]);
+    })
+    .catch(function (err) { setStatus("Data error: " + err.message, true); })
+    .then(function () { return loadDay(0); })
+    .then(function () { loadSources(); loadSatellite(); });
+})();
+</script>
+</body>
+</html>

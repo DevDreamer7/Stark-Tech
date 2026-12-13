@@ -1,56 +1,76 @@
 {
- "train_seasons": [
-  "2023",
-  "2024"
- ],
- "test_season": "2025",
- "model_name": "RandomForestClassifier (class_weight=balanced)",
- "baseline_name": "days_since_rain > 10",
- "model_metrics": {
-  "roc_auc": 0.84,
-  "precision": 0.42,
-  "recall": 0.71,
-  "top_10_pct_hit_rate": 0.38,
-  "base_fire_rate": 0.09
- },
- "baseline_metrics": {
-  "roc_auc": 0.65,
-  "precision": 0.21,
-  "recall": 0.55,
-  "top_10_pct_hit_rate": 0.19
- },
- "feature_importance": [
-  {
-   "feature": "days_since_rain",
-   "importance": 0.24
+  "train_seasons": [
+    "2023",
+    "2024"
+  ],
+  "test_season": "2025",
+  "model_name": "RandomForestClassifier (class_weight=balanced)",
+  "baseline_name": "days_since_rain > 10",
+  "model_metrics": {
+    "roc_auc": 0.8098,
+    "precision": 0.0169,
+    "recall": 0.4792,
+    "top_10_pct_hit_rate": 0.0169,
+    "base_fire_rate": 0.0035
   },
-  {
-   "feature": "rain_30d",
-   "importance": 0.21
+  "baseline_metrics": {
+    "roc_auc": 0.525,
+    "precision": 0.0035,
+    "recall": 0.3125,
+    "top_10_pct_hit_rate": 0.0022
   },
-  {
-   "feature": "rh_min",
-   "importance": 0.16
-  },
-  {
-   "feature": "rain_14d",
-   "importance": 0.12
-  },
-  {
-   "feature": "tmax",
-   "importance": 0.09
-  },
-  {
-   "feature": "soil_moist",
-   "importance": 0.07
-  },
-  {
-   "feature": "elevation",
-   "importance": 0.06
-  },
-  {
-   "feature": "wind_speed",
-   "importance": 0.05
-  }
- ]
+  "feature_importance": [
+    {
+      "feature": "rh_min",
+      "importance": 0.1937
+    },
+    {
+      "feature": "tmax",
+      "importance": 0.143
+    },
+    {
+      "feature": "tmax_3d",
+      "importance": 0.1113
+    },
+    {
+      "feature": "soil_moist",
+      "importance": 0.1089
+    },
+    {
+      "feature": "elevation",
+      "importance": 0.0903
+    },
+    {
+      "feature": "wind_speed",
+      "importance": 0.0631
+    },
+    {
+      "feature": "rain_30d",
+      "importance": 0.0576
+    },
+    {
+      "feature": "wind_dir",
+      "importance": 0.0542
+    },
+    {
+      "feature": "days_since_rain",
+      "importance": 0.052
+    },
+    {
+      "feature": "rain_14d",
+      "importance": 0.0419
+    },
+    {
+      "feature": "rain_7d",
+      "importance": 0.0311
+    },
+    {
+      "feature": "month",
+      "importance": 0.0297
+    },
+    {
+      "feature": "precip",
+      "importance": 0.0233
+    }
+  ]
 }

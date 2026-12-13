@@ -1,86 +1,206 @@
 {
- "date": "2026-03-20",
- "source": "NASA FIRMS VIIRS (mock)",
- "fires": [
-  {
-   "lat": 28.586,
-   "lon": 80.624,
-   "brightness": 323.1,
-   "confidence": "low",
-   "acq_date": "2026-03-20",
-   "acq_time": "0937"
-  },
-  {
-   "lat": 28.6,
-   "lon": 80.505,
-   "brightness": 311.8,
-   "confidence": "nominal",
-   "acq_date": "2026-03-20",
-   "acq_time": "0918"
-  },
-  {
-   "lat": 28.663,
-   "lon": 80.509,
-   "brightness": 305.7,
-   "confidence": "nominal",
-   "acq_date": "2026-03-20",
-   "acq_time": "0638"
-  },
-  {
-   "lat": 27.229,
-   "lon": 83.008,
-   "brightness": 355.4,
-   "confidence": "nominal",
-   "acq_date": "2026-03-20",
-   "acq_time": "0930"
-  },
-  {
-   "lat": 26.806,
-   "lon": 83.524,
-   "brightness": 364.9,
-   "confidence": "low",
-   "acq_date": "2026-03-20",
-   "acq_time": "0907"
-  },
-  {
-   "lat": 27.515,
-   "lon": 84.491,
-   "brightness": 302.1,
-   "confidence": "nominal",
-   "acq_date": "2026-03-20",
-   "acq_time": "0954"
-  },
-  {
-   "lat": 26.804,
-   "lon": 85.806,
-   "brightness": 363.1,
-   "confidence": "nominal",
-   "acq_date": "2026-03-20",
-   "acq_time": "0955"
-  },
-  {
-   "lat": 27.176,
-   "lon": 86.605,
-   "brightness": 364.8,
-   "confidence": "nominal",
-   "acq_date": "2026-03-20",
-   "acq_time": "0840"
-  },
-  {
-   "lat": 26.833,
-   "lon": 86.603,
-   "brightness": 335.5,
-   "confidence": "low",
-   "acq_date": "2026-03-20",
-   "acq_time": "1221"
-  },
-  {
-   "lat": 27.084,
-   "lon": 86.367,
-   "brightness": 314.5,
-   "confidence": "nominal",
-   "acq_date": "2026-03-20",
-   "acq_time": "0941"
-  }
- ]
+  "date": "2026-12-13",
+  "source": "NASA FIRMS VIIRS (cached fallback)",
+  "fires": [
+    {
+      "lat": 27.6345,
+      "lon": 81.8374,
+      "brightness": 319.0,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.3529,
+      "lon": 84.8865,
+      "brightness": 342.6,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.6089,
+      "lon": 85.0293,
+      "brightness": 326.2,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.3752,
+      "lon": 86.6301,
+      "brightness": 359.8,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.3864,
+      "lon": 86.41,
+      "brightness": 335.2,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.595,
+      "lon": 86.9573,
+      "brightness": 353.6,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.5438,
+      "lon": 87.082,
+      "brightness": 359.6,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.672,
+      "lon": 87.4653,
+      "brightness": 316.2,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.1487,
+      "lon": 81.3804,
+      "brightness": 337.2,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.8715,
+      "lon": 84.5151,
+      "brightness": 334.7,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.1156,
+      "lon": 84.39,
+      "brightness": 315.7,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.0166,
+      "lon": 85.1619,
+      "brightness": 349.1,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.9758,
+      "lon": 85.4818,
+      "brightness": 358.7,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.1487,
+      "lon": 85.5127,
+      "brightness": 327.5,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.9413,
+      "lon": 86.5612,
+      "brightness": 348.8,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.9315,
+      "lon": 86.5241,
+      "brightness": 357.4,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 27.8641,
+      "lon": 87.3622,
+      "brightness": 323.1,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.6219,
+      "lon": 80.1173,
+      "brightness": 334.6,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.6093,
+      "lon": 80.5271,
+      "brightness": 357.4,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.5215,
+      "lon": 83.9077,
+      "brightness": 331.9,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 28.3885,
+      "lon": 84.4941,
+      "brightness": 349.2,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 29.1411,
+      "lon": 80.1688,
+      "brightness": 359.2,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 29.1398,
+      "lon": 80.4538,
+      "brightness": 320.1,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 29.4832,
+      "lon": 81.1681,
+      "brightness": 343.5,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    },
+    {
+      "lat": 29.4992,
+      "lon": 81.6078,
+      "brightness": 320.9,
+      "confidence": "nominal",
+      "acq_date": "2026-12-13",
+      "acq_time": "0745"
+    }
+  ]
 }

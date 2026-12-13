@@ -100,7 +100,7 @@ def build_grid(step: float = 0.5) -> pd.DataFrame:
         while lon <= 88.0 + 1e-9:
             lat_r = round(lat, 2)
             lon_r = round(lon, 2)
-            if cell_intersects_nepal(lat_r, lon_r, step=step):
+            if point_in_polygon(lon_r, lat_r, NEPAL_POLYGON):
                 rows.append(
                     {
                         "cell_id": f"{lat_r:.1f}_{lon_r:.1f}",

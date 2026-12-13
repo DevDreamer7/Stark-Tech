@@ -8,7 +8,7 @@ This document summarizes everything about **Nepal Fire & Smoke Watch** so any AI
 A hackathon MVP for **forest fire risk forecasting and smoke-drift early warning in Nepal**:
 - **Problem:** Nepal's mid-hills experience severe pre-monsoon forest fires (Jan–May), driving hazardous PM₂.₅ smoke into Kathmandu Valley and Terai cities. Existing portals (like Nepal's FFDMS / NASA FIRMS) only show *active* fires, not *upcoming* risk or where smoke will drift.
 - **Solution:**
-  1. **ML Fire-Risk Model (Person 1):** A `RandomForestClassifier(class_weight="balanced")` trained on a 0.5° grid over Nepal (~90 cells) using weather, elevation, and engineered dry-spell features to predict 3-day fire probability.
+  1. **ML Fire-Risk Model (Person 1):** A `RandomForestClassifier(class_weight="balanced")` trained on a 0.5° grid over Nepal (61 cells in the current cached forecast) using weather, elevation, and engineered dry-spell features to predict 3-day fire probability.
   2. **Rule-Based Smoke Drift (Person 2):** Projects forecast 10 m wind (`drift = (wind_dir + 180) % 360`) from high-risk cells to flag if smoke is aimed within a 45° cone and 300 km of Kathmandu or major Terai cities, with ETA.
   3. **Nepali SMS & Map Dashboard (Person 2):** Flask API + Leaflet.js map with risk heatmap, FIRMS fire dots, wind/smoke overlays, `[Today | +1 | +2]` day slider, district drill-down, Nepali Unicode SMS preview, and model evaluation metrics.
 
@@ -17,7 +17,7 @@ A hackathon MVP for **forest fire risk forecasting and smoke-drift early warning
 ## 2. Repository Structure (`Stark-Tech/`)
 
 - `app.py` — Flask backend serving `static/index.html` and `/api/*` endpoints.
-- `src/grid.py` — Generates the 0.5° Nepal grid (`90` cells) and maps each cell to its nearest Nepal district.
+- `src/grid.py` — Generates the 0.5° Nepal grid (`61` cells with cell centers inside the simplified Nepal polygon) and maps each cell to its nearest Nepal district.
 - `src/fetch_data.py` — Fetches/caches Open-Meteo historical weather and NASA FIRMS detections (supports `--fallback` synthetic data).
 - `src/features.py` — Engineers dry-spell features (`rain_7d`, `rain_14d`, `rain_30d`, `days_since_rain`, `tmax_3d`, `month`) and attaches FIRMS labels.
 - `src/train_eval.py` — Strict time-split training (`2023–2024` train, `2025` test), evaluates vs. `days_since_rain > 10` baseline, saves `models/fire_rf.joblib` and `data/metrics.json`.
@@ -56,8 +56,8 @@ A hackathon MVP for **forest fire risk forecasting and smoke-drift early warning
 ---
 
 ## 4. Current State & Known Quirks
-- **Tests:** `pytest tests/test_smoke.py -v` passes **17/17**.
-- **Model Metrics (on cached `--fallback` data):** `ROC-AUC = 0.8098` vs. `0.525` (`days_since_rain > 10` baseline); Top-10% hit rate `0.0169` vs. `0.0035` base rate.
+- **Tests:** `pytest tests/test_smoke.py -v` passes **17/17** (also runnable via `python -m unittest discover -s tests -v`).
+- **Model Metrics (current `data/metrics.json`, cached `--fallback` data):** `ROC-AUC = 0.8324` vs. `0.5305` (`days_since_rain > 10` baseline); Top-10% hit rate `0.0141` vs. `0.0035` base rate.
 - **Live API Note:** Open-Meteo (`archive-api.open-meteo.com` / `api.open-meteo.com`) timed out on SSL handshake on the local network, and `VIIRS_SNPP_SP` returned `400 Bad Request` for `2023-01-01`. The pipeline and `Stark-Tech/data/` currently use `--fallback` data so the full app runs reliably offline.
 
 ---

@@ -1,3 +1,8 @@
 Flask>=3.0
+pandas
+numpy
+scikit-learn
 requests>=2.31
+joblib
+pytest
 edge-tts>=7.0

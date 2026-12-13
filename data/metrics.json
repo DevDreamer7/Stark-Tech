@@ -7,70 +7,70 @@
   "model_name": "RandomForestClassifier (class_weight=balanced)",
   "baseline_name": "days_since_rain > 10",
   "model_metrics": {
-    "roc_auc": 0.8098,
-    "precision": 0.0169,
-    "recall": 0.4792,
-    "top_10_pct_hit_rate": 0.0169,
+    "roc_auc": 0.8324,
+    "precision": 0.0141,
+    "recall": 0.4062,
+    "top_10_pct_hit_rate": 0.0141,
     "base_fire_rate": 0.0035
   },
   "baseline_metrics": {
-    "roc_auc": 0.525,
-    "precision": 0.0035,
+    "roc_auc": 0.5305,
+    "precision": 0.0034,
     "recall": 0.3125,
-    "top_10_pct_hit_rate": 0.0022
+    "top_10_pct_hit_rate": 0.0033
   },
   "feature_importance": [
     {
       "feature": "rh_min",
-      "importance": 0.1937
+      "importance": 0.2476
     },
     {
       "feature": "tmax",
-      "importance": 0.143
+      "importance": 0.1423
     },
     {
       "feature": "tmax_3d",
-      "importance": 0.1113
-    },
-    {
-      "feature": "soil_moist",
-      "importance": 0.1089
+      "importance": 0.1086
     },
     {
       "feature": "elevation",
-      "importance": 0.0903
+      "importance": 0.0927
     },
     {
-      "feature": "wind_speed",
-      "importance": 0.0631
-    },
-    {
-      "feature": "rain_30d",
-      "importance": 0.0576
-    },
-    {
-      "feature": "wind_dir",
-      "importance": 0.0542
+      "feature": "soil_moist",
+      "importance": 0.0784
     },
     {
       "feature": "days_since_rain",
-      "importance": 0.052
+      "importance": 0.0621
     },
     {
-      "feature": "rain_14d",
-      "importance": 0.0419
-    },
-    {
-      "feature": "rain_7d",
-      "importance": 0.0311
+      "feature": "wind_speed",
+      "importance": 0.0532
     },
     {
       "feature": "month",
-      "importance": 0.0297
+      "importance": 0.0527
+    },
+    {
+      "feature": "wind_dir",
+      "importance": 0.0511
+    },
+    {
+      "feature": "rain_14d",
+      "importance": 0.0402
+    },
+    {
+      "feature": "rain_30d",
+      "importance": 0.0382
     },
     {
       "feature": "precip",
-      "importance": 0.0233
+      "importance": 0.0185
+    },
+    {
+      "feature": "rain_7d",
+      "importance": 0.0142
     }
   ]
 }

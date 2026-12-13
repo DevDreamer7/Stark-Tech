@@ -410,7 +410,5 @@ Ideas for taking this beyond a proof of concept (not yet implemented):
 
 <!-- TODO: fill in -->
 
-- **Team:** _names and roles_
-- **Built for:** _hackathon name, date_
-- **License:** _choose one (e.g. MIT) and add a LICENSE file_
-- **Contact / feedback:** _email or GitHub issues link_
+- **Team:** Spandan Poudel,Aarohi Maskey ,Navya Bashyal, Aagaman Bikram Thapa
+- **Built for:** Trinity HackaThon

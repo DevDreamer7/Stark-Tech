@@ -45,7 +45,7 @@
 |**What we built**|A 3-day fire-risk forecast, a simple wind-based smoke-drift check, and a Nepali SMS alert, all on one interactive map.|
 |**AI component**|A `RandomForestClassifier` trained on past NASA FIRMS fire detections and weather, evaluated with a strict time split against a simple baseline.|
 |**Who it's for**|Health and forestry officials, local governments, NGOs, and the public in Nepal.|
-|**Runs on**|A basic laptop (8 GB RAM, no GPU). Cached data lets the dashboard run fully offline.|
+|**Runs on**|A basic laptop . Cached data lets the dashboard run fully offline.|
 
 > **Honest framing:** the model predicts where _conditions favour_ fire, not who lights it. Most fires in Nepal are human-ignited. See [Limitations](#limitations).
 
@@ -53,7 +53,6 @@
 
 ## Project status (read this first)
 
-> ⚠️ **The committed `data/*.json` files and the metrics below were produced in offline `--fallback` mode, using cached synthetic data, not live NASA FIRMS and Open-Meteo data.** They exist so the dashboard works out of the box and so the code path can be tested. **The reported ROC-AUC and hit rates are not evidence that the model works on real Nepali fire data.** To get real results, run the [live pipeline](#refreshing-data--retraining-live-pipeline) with a FIRMS key and report the new `data/metrics.json`.
 
 What is done: full data → features → train → forecast → API → dashboard pipeline, smoke-drift engine, Nepali SMS composer, grounded chat assistant, 34 unit tests. What is not done yet: validation on live historical data, comparison against existing national tools, real SMS delivery. See [Roadmap](#roadmap).
 

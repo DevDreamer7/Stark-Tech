@@ -1,0 +1,286 @@
+"""Gemini chat over the forecast data.
+
+The question, the current day of the forecast, the smoke plumes, the SMS
+alert and the model metrics all go into the prompt. The model only sees
+these numbers, so it cannot invent data that is not in ``data/``.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import requests
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+ENV_PATH = BASE_DIR / ".env"
+API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
+DEFAULT_MODEL = "gemini-3.8-flash"
+FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")
+TIMEOUT_S = 30
+MAX_HISTORY = 6
+MAX_QUESTION_CHARS = 1500
+
+SYSTEM_INSTRUCTION = (
+    "You are the assistant inside 'Nepal Fire & Smoke Watch', a dashboard for "
+    "forest fire risk and smoke drift in Nepal. You get a DATA block with the "
+    "current forecast. Answer only from that block. If the answer is not in "
+    "the block, say which data is missing. Rules: never claim PM2.5 or other "
+    "pollution levels, because the smoke layer is only a geometric wind cone; "
+    "never say who or what caused a fire, because human ignition is not "
+    "modelled; admit the model is a proof of concept on 2-3 seasons. Answer in "
+    "the language of the question (Nepali or English). Keep the answer under "
+    "120 words and give numbers when the data has them."
+)
+
+
+class ChatConfigError(RuntimeError):
+    """The Gemini API key is missing."""
+
+
+class ChatError(RuntimeError):
+    """Gemini answered with an error."""
+
+
+def api_key() -> str:
+    """Read the key from the environment or from a local ``.env`` file."""
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        value = os.environ.get(name)
+        if value and value.strip():
+            return value.strip()
+
+    env_path = ENV_PATH
+    if env_path.exists():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            name, value = line.split("=", 1)
+            if name.strip() in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+                value = value.strip().strip('"').strip("'")
+                if value:
+                    return value
+    return ""
+
+
+def save_api_key(key: str, path=None) -> Path:
+    """Write the key to the local ``.env`` file, so it stays on this machine."""
+    key = (key or "").strip()
+    env_path = Path(path) if path else ENV_PATH
+    lines = []
+    if env_path.exists():
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            name = line.split("=", 1)[0].strip()
+            if name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+                continue
+            if line.strip():
+                lines.append(line)
+    lines.append(f"GEMINI_API_KEY={key}")
+    env_path.parent.mkdir(parents=True, exist_ok=True)
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return env_path
+
+
+def key_hint() -> str:
+    """Last four characters of the key, for the status line."""
+    key = api_key()
+    return f"…{key[-4:]}" if len(key) >= 4 else ""
+
+
+def is_configured() -> bool:
+    return bool(api_key())
+
+
+def model_name() -> str:
+    return (os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL).strip() or DEFAULT_MODEL
+
+
+def _fmt(value, digits=2):
+    try:
+        return f"{float(value):.{digits}f}"
+    except (TypeError, ValueError):
+        return "?"
+
+
+def build_context(day, plumes, alert, metrics, fires, selected=None) -> str:
+    """Turn one forecast day into a compact text block for the model."""
+    cells = day.get("cells", [])
+    bands = {"high": 0, "medium": 0, "low": 0}
+    for cell in cells:
+        band = cell.get("risk_band")
+        if band in bands:
+            bands[band] += 1
+
+    ranked = sorted(cells, key=lambda c: -float(c.get("risk_score") or 0.0))
+    high = [c for c in ranked if c.get("risk_band") == "high"]
+
+    lines = [
+        f"FORECAST DAY: +{day.get('day_offset', 0)} ({day.get('date')}) of 3",
+        f"GRID: {len(cells)} squares of 0.5 degrees over Nepal",
+        f"BANDS: high {bands['high']} / medium {bands['medium']} / low {bands['low']}",
+        "HIGH-RISK DISTRICTS (worst first): "
+        + (", ".join(f"{c.get('district')} {_fmt(c.get('risk_score'))}" for c in high[:8]) or "none"),
+        "TOP SQUARES (district, lat, lon, score, band, wind, reasons):",
+    ]
+    for cell in ranked[:12]:
+        features = cell.get("features") or {}
+        lines.append(
+            "  - {district} ({lat}, {lon}) score {score} {band}; wind {wind} km/h from {wdir} deg; "
+            "tmax {tmax} C, rh_min {rh}%, rain_30d {rain} mm, days_since_rain {dsr}; reasons: {reasons}".format(
+                district=cell.get("district"),
+                lat=_fmt(cell.get("lat")),
+                lon=_fmt(cell.get("lon")),
+                score=_fmt(cell.get("risk_score")),
+                band=cell.get("risk_band"),
+                wind=cell.get("wind_speed"),
+                wdir=round(float(cell.get("wind_dir") or 0)),
+                tmax=features.get("tmax", "?"),
+                rh=features.get("rh_min", "?"),
+                rain=features.get("rain_30d", "?"),
+                dsr=features.get("days_since_rain", "?"),
+                reasons="; ".join(cell.get("top_reasons") or []) or "none",
+            )
+        )
+
+    if plumes:
+        lines.append("SMOKE PLUMES (rule: 45 degree cone, 300 km range):")
+        for plume in plumes[:8]:
+            lines.append(
+                "  - from {district} toward {city}: {dist} km, drift {drift} deg, ETA {eta} h".format(
+                    district=plume.get("district"),
+                    city=plume.get("target_city"),
+                    dist=round(float(plume.get("distance_km") or 0)),
+                    drift=round(float(plume.get("drift_dir") or 0)),
+                    eta=plume.get("eta_hours"),
+                )
+            )
+    else:
+        lines.append("SMOKE PLUMES: none flagged for this day.")
+
+    if alert:
+        lines.append(f"NEPALI SMS ({alert.get('char_count')} chars): {alert.get('sms')}")
+        lines.append(f"SMS IN ENGLISH: {alert.get('sms_en')}")
+
+    if fires is not None:
+        lines.append(f"ACTIVE FIRES TODAY (NASA FIRMS): {len(fires)} detections")
+
+    if selected:
+        features = selected.get("features") or {}
+        lines.append(
+            "SELECTED SQUARE: {district} {cell_id} score {score} {band}; wind {wind} km/h from {wdir} deg; "
+            "tmax {tmax} C, rh_min {rh}%, rain_7d {r7} mm, rain_14d {r14} mm, rain_30d {r30} mm, "
+            "days_since_rain {dsr}, soil_moist {soil}, elevation {elev} m; reasons: {reasons}".format(
+                district=selected.get("district"),
+                cell_id=selected.get("cell_id"),
+                score=_fmt(selected.get("risk_score")),
+                band=selected.get("risk_band"),
+                wind=selected.get("wind_speed"),
+                wdir=round(float(selected.get("wind_dir") or 0)),
+                tmax=features.get("tmax", "?"),
+                rh=features.get("rh_min", "?"),
+                r7=features.get("rain_7d", "?"),
+                r14=features.get("rain_14d", "?"),
+                r30=features.get("rain_30d", "?"),
+                dsr=features.get("days_since_rain", "?"),
+                soil=features.get("soil_moist", "?"),
+                elev=features.get("elevation", "?"),
+                reasons="; ".join(selected.get("top_reasons") or []) or "none",
+            )
+        )
+
+    if metrics:
+        model = metrics.get("model_metrics") or {}
+        base = metrics.get("baseline_metrics") or {}
+        lines.append(
+            "MODEL: {name}; ROC-AUC {auc} (baseline {bauc}), top-10% hit rate {hit} (baseline {bhit}), "
+            "precision {prec} (baseline {bprec}), recall {rec} (baseline {brec}); trained {train}, tested {test}.".format(
+                name=metrics.get("model_name", "random forest"),
+                auc=_fmt(model.get("roc_auc")),
+                bauc=_fmt(base.get("roc_auc")),
+                hit=_fmt(model.get("top_10_pct_hit_rate"), 3),
+                bhit=_fmt(base.get("top_10_pct_hit_rate"), 3),
+                prec=_fmt(model.get("precision")),
+                bprec=_fmt(base.get("precision")),
+                rec=_fmt(model.get("recall")),
+                brec=_fmt(base.get("recall")),
+                train="+".join(metrics.get("train_seasons") or []),
+                test=metrics.get("test_season", "?"),
+            )
+        )
+
+    lines.append(
+        "LIMITS: smoke is a geometric wind cone, not a pollution model; ignition is not modelled; "
+        "satellites miss fires under cloud; data is a proof of concept."
+    )
+    return "\n".join(lines)
+
+
+def _post(model: str, key: str, payload: dict) -> str:
+    url = f"{API_ROOT}/{model}:generateContent"
+    try:
+        response = requests.post(
+            url,
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+            json=payload,
+            timeout=TIMEOUT_S,
+        )
+    except requests.RequestException as error:
+        raise ChatError(f"Gemini did not answer: {error.__class__.__name__}") from error
+
+    if response.status_code == 404:
+        raise LookupError(model)
+    if response.status_code in (401, 403):
+        raise ChatError("Gemini rejected the API key. Make a new key in Google AI Studio.")
+    if response.status_code == 429:
+        raise ChatError("Gemini rate limit reached. Wait a moment and try again.")
+    if response.status_code >= 400:
+        detail = ""
+        try:
+            detail = (response.json().get("error") or {}).get("message", "")[:160]
+        except ValueError:
+            pass
+        raise ChatError(f"Gemini error {response.status_code}. {detail}".strip())
+
+    try:
+        data = response.json()
+        parts = data["candidates"][0]["content"]["parts"]
+    except (ValueError, KeyError, IndexError) as error:
+        raise ChatError("Gemini returned an empty answer.") from error
+
+    text = "".join(part.get("text", "") for part in parts).strip()
+    if not text:
+        raise ChatError("Gemini returned an empty answer.")
+    return text
+
+
+def ask(question: str, context: str, history=None) -> tuple[str, str]:
+    """Ask Gemini about the data. Returns the answer and the model name."""
+    key = api_key()
+    if not key:
+        raise ChatConfigError("GEMINI_API_KEY is not set")
+
+    question = question.strip()[:MAX_QUESTION_CHARS]
+    contents = []
+    for turn in (history or [])[-MAX_HISTORY:]:
+        role = "user" if str(turn.get("role")) == "user" else "model"
+        text = str(turn.get("text") or "")[:2000]
+        if text:
+            contents.append({"role": role, "parts": [{"text": text}]})
+    contents.append({"role": "user", "parts": [{"text": f"DATA\n{context}\n\nQUESTION\n{question}"}]})
+
+    payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 600},
+    }
+
+    preferred = model_name()
+    models = [preferred] + [name for name in FALLBACK_MODELS if name != preferred]
+    last_error = None
+    for model in models:
+        try:
+            return _post(model, key, payload), model
+        except LookupError:
+            last_error = ChatError(f"Model {model} is not available for this key.")
+            continue
+    raise last_error or ChatError("No Gemini model answered.")

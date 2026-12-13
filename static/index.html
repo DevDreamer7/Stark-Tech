@@ -179,6 +179,68 @@
   }
   .leaflet-tooltip::before { display: none; }
 
+
+  /* Chat */
+  .chat-log {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .msg {
+    padding: 9px 11px;
+    border-radius: 11px;
+    font-size: 13px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg.user { background: #24303d; align-self: flex-end; border-bottom-right-radius: 3px; }
+  .msg.ai { background: #1a232e; border: 1px solid #24313d; border-bottom-left-radius: 3px; }
+  .msg.err { background: rgba(229, 72, 77, 0.12); border: 1px solid rgba(229, 72, 77, 0.4); color: #ff9ea0; }
+  .msg.pending { opacity: 0.6; font-style: italic; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .chips button {
+    background: #1e2833;
+    color: #a9b8c6;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .chips button:hover { color: var(--text); border-color: #37485a; }
+  .chat-input { display: flex; gap: 8px; margin-top: 10px; }
+  .chat-input input {
+    flex: 1;
+    min-width: 0;
+    background: #101720;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 9px 11px;
+    font: inherit;
+    font-size: 13px;
+  }
+  .chat-input input:focus { outline: none; border-color: #3d5470; }
+  .chat-input button {
+    background: var(--accent);
+    color: #10151a;
+    border: 0;
+    border-radius: 8px;
+    padding: 9px 14px;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .chat-input button:disabled { opacity: 0.55; cursor: default; }
+  .chat-status { margin-top: 8px; font-size: 11px; color: var(--muted); line-height: 1.5; }
+  .chat-status a { color: var(--accent); }
+  #chatCard [hidden] { display: none !important; }
+  .chat-key input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
   @media (max-width: 900px) {
     main { flex-direction: column; }
     aside { width: auto; flex: 1 1 auto; border-left: 0; border-top: 1px solid var(--line); }
@@ -205,6 +267,33 @@
   <main>
     <div id="map"></div>
     <aside>
+      <section class="card" id="chatCard">
+        <h2>Ask the data</h2>
+        <div class="chat-log" id="chatLog">
+          <div class="msg ai">Ask me about this forecast, the smoke plumes or the model. I answer only from the loaded data.</div>
+        </div>
+        <div class="chips" id="chatChips">
+          <button data-q="Which districts are at highest risk and why?">Top risks</button>
+          <button data-q="Will smoke reach Kathmandu? From where and when?">Smoke to Kathmandu</button>
+          <button data-q="How good is the model, and what does the score mean?">Model quality</button>
+          <button data-q="What should a district officer do with this SMS alert?">What to do</button>
+        </div>
+        <div class="chat-input chat-key" id="chatKeyRow" hidden>
+          <input id="chatKey" type="password" placeholder="Paste a Gemini key (AIza…)" autocomplete="off" spellcheck="false" />
+          <button id="chatKeySave">Save</button>
+        </div>
+        <p class="chat-status" id="chatKeyHint" hidden>
+          Free key: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.
+          Save puts it in <code>.env</code> on this computer. Git ignores that file.
+        </p>
+        <div class="chat-input">
+          <input id="chatText" type="text" placeholder="Ask about this forecast…" autocomplete="off" />
+          <button id="chatSend">Send</button>
+        </div>
+        <div class="chat-status" id="chatStatus">Checking Gemini…</div>
+        <div class="chat-status"><a href="#" id="chatKeyChange" hidden>Change the key</a></div>
+      </section>
+
       <section class="card" id="detailCard">
         <h2>Grid square</h2>
         <p class="hint">Click a square on the map to see the district, the risk score and the top reasons.</p>
@@ -483,6 +572,152 @@
 
     document.getElementById("metrics").innerHTML = html;
   }
+
+  /* ---------- chat ---------- */
+
+  var chatHistory = [];
+
+  function escapeHtml(text) {
+    return String(text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
+  function addMsg(role, text, extraClass) {
+    var log = document.getElementById("chatLog");
+    var el = document.createElement("div");
+    el.className = "msg " + role + (extraClass ? " " + extraClass : "");
+    el.innerHTML = escapeHtml(text).replace(/\n/g, "<br/>");
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+    return el;
+  }
+
+  function setChatStatus(text, isError) {
+    var el = document.getElementById("chatStatus");
+    el.textContent = text || "";
+    el.style.color = isError ? "var(--high)" : "var(--muted)";
+  }
+
+  function askChat(question) {
+    var input = document.getElementById("chatText");
+    var send = document.getElementById("chatSend");
+    var text = (question || input.value || "").trim();
+    if (!text) return;
+
+    input.value = "";
+    addMsg("user", text);
+    var payload = {
+      message: text,
+      day: state.day,
+      cell_id: state.selected ? state.selected.cell_id : null,
+      history: chatHistory.slice(0, -1).slice(-6)
+    };
+    chatHistory.push({ role: "user", text: text });
+
+    send.disabled = true;
+    var pending = addMsg("ai", "Thinking…", "pending");
+    setChatStatus("Asking Gemini…");
+
+    fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    })
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, body: body }; });
+      })
+      .then(function (result) {
+        pending.remove();
+        if (!result.ok) {
+          addMsg("ai", (result.body.error || "Chat failed.") +
+            (result.body.setup ? "\n" + result.body.setup : ""), "err");
+          setChatStatus("Gemini is not set up yet.", true);
+          return;
+        }
+        addMsg("ai", result.body.reply);
+        chatHistory.push({ role: "model", text: result.body.reply });
+        setChatStatus("Answered by " + result.body.model + " · data for " + result.body.date);
+      })
+      .catch(function (err) {
+        pending.remove();
+        addMsg("ai", "Network error: " + err.message, "err");
+        setChatStatus("Could not reach the server.", true);
+      })
+      .then(function () {
+        send.disabled = false;
+        input.focus();
+      });
+  }
+
+  document.getElementById("chatSend").addEventListener("click", function () { askChat(); });
+  document.getElementById("chatText").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") askChat();
+  });
+  document.getElementById("chatChips").addEventListener("click", function (event) {
+    var button = event.target.closest("button[data-q]");
+    if (button) askChat(button.getAttribute("data-q"));
+  });
+
+  function showKeyRow(show) {
+    document.getElementById("chatKeyRow").hidden = !show;
+    document.getElementById("chatKeyHint").hidden = !show;
+    document.getElementById("chatKeyChange").hidden = show;
+    if (show) document.getElementById("chatKey").focus();
+  }
+
+  function applyKeyStatus(status) {
+    if (status.configured) {
+      showKeyRow(false);
+      setChatStatus("Gemini " + status.model + " · key " + (status.hint || "") + " · answers use the loaded forecast");
+    } else {
+      showKeyRow(true);
+      setChatStatus("No Gemini key yet. Paste one below to switch the chat on.", true);
+    }
+  }
+
+  function saveKey() {
+    var input = document.getElementById("chatKey");
+    var button = document.getElementById("chatKeySave");
+    var key = (input.value || "").trim();
+    if (!key) return;
+
+    button.disabled = true;
+    setChatStatus("Saving the key…");
+    fetch("/api/chat/key", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: key })
+    })
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, body: body }; });
+      })
+      .then(function (result) {
+        if (!result.ok) {
+          setChatStatus(result.body.error || "Could not save the key.", true);
+          return;
+        }
+        input.value = "";
+        applyKeyStatus(result.body);
+      })
+      .catch(function () { setChatStatus("Could not reach the server.", true); })
+      .then(function () { button.disabled = false; });
+  }
+
+  document.getElementById("chatKeySave").addEventListener("click", saveKey);
+  document.getElementById("chatKey").addEventListener("keydown", function (event) {
+    if (event.key === "Enter") saveKey();
+  });
+  document.getElementById("chatKeyChange").addEventListener("click", function (event) {
+    event.preventDefault();
+    showKeyRow(true);
+  });
+
+  fetch("/api/chat")
+    .then(function (res) { return res.json(); })
+    .then(applyKeyStatus)
+    .catch(function () { setChatStatus("", true); });
 
   /* ---------- day loading ---------- */
 

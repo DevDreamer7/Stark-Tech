@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from src import alerts, smoke
+from src import alerts, chat, smoke
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -160,6 +160,91 @@ def api_alert():
 @app.get("/api/metrics")
 def api_metrics():
     return jsonify(load_json("metrics.json"))
+
+
+@app.get("/api/chat")
+def api_chat_status():
+    return jsonify(
+        {
+            "configured": chat.is_configured(),
+            "model": chat.model_name(),
+            "hint": chat.key_hint(),
+        }
+    )
+
+
+@app.post("/api/chat/key")
+def api_chat_key():
+    """Save a Gemini key typed in the dashboard into the local .env file."""
+    body = request.get_json(silent=True) or {}
+    key = str(body.get("key") or "").strip()
+    if not key:
+        return jsonify({"error": "Paste the key first."}), 400
+    if len(key) < 20 or any(ch.isspace() for ch in key):
+        return jsonify({"error": "That does not look like a Gemini key. It starts with AIza."}), 400
+    try:
+        chat.save_api_key(key)
+    except OSError:
+        return jsonify({"error": "Could not write .env in the project folder."}), 500
+    return jsonify({"configured": chat.is_configured(), "model": chat.model_name(), "hint": chat.key_hint()})
+
+
+@app.post("/api/chat")
+def api_chat():
+    body = request.get_json(silent=True) or {}
+    message = str(body.get("message") or "").strip()
+    if not message:
+        return jsonify({"error": "message is required"}), 400
+
+    try:
+        day_number = int(body.get("day", 0))
+    except (TypeError, ValueError):
+        day_number = 0
+    valid = {int(d.get("day_offset", i)) for i, d in enumerate(forecast_days()[1])}
+    if day_number not in valid:
+        return jsonify({"error": "day must be 0, 1 or 2"}), 400
+
+    if not chat.is_configured():
+        return (
+            jsonify(
+                {
+                    "error": "Chat needs a Gemini API key.",
+                    "configured": False,
+                    "setup": "Paste your key in the key box under the chat. Get a free key at https://aistudio.google.com/apikey",
+                }
+            ),
+            503,
+        )
+
+    _, day = day_payload(day_number)
+    selected = None
+    cell_id = body.get("cell_id")
+    if cell_id:
+        selected = next((c for c in day.get("cells", []) if c.get("cell_id") == cell_id), None)
+
+    plumes = plumes_for(day)
+    try:
+        fires = load_json("fires_today.json").get("fires", [])
+    except FileNotFoundError:
+        fires = []
+    try:
+        metrics = load_json("metrics.json")
+    except FileNotFoundError:
+        metrics = {}
+
+    context = chat.build_context(
+        day=day,
+        plumes=plumes,
+        alert=alerts.compose_alert(day, plumes),
+        metrics=metrics,
+        fires=fires,
+        selected=selected,
+    )
+    try:
+        reply, model = chat.ask(message, context, body.get("history"))
+    except chat.ChatError as error:
+        return jsonify({"error": str(error)}), 502
+    return jsonify({"reply": reply, "model": model, "day": day_number, "date": day.get("date")})
 
 
 if __name__ == "__main__":

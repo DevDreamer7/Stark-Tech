@@ -15,10 +15,9 @@ import requests
 BASE_DIR = Path(__file__).resolve().parent.parent
 ENV_PATH = BASE_DIR / ".env"
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
-DEFAULT_MODEL = "gemini-3.8-flash"
-FALLBACK_MODELS = ("gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash")
-TIMEOUT_S = 30
-MAX_HISTORY = 6
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+TIMEOUT_S = 20
+MAX_HISTORY = 4
 MAX_QUESTION_CHARS = 1500
 
 SYSTEM_INSTRUCTION = (
@@ -29,8 +28,8 @@ SYSTEM_INSTRUCTION = (
     "pollution levels, because the smoke layer is only a geometric wind cone; "
     "never say who or what caused a fire, because human ignition is not "
     "modelled; admit the model is a proof of concept on 2-3 seasons. Answer in "
-    "the language of the question (Nepali or English). Keep the answer under "
-    "120 words and give numbers when the data has them."
+    "The language of the question (Nepali or English). Keep the answer under "
+    "80 words and give numbers when the data has them."
 )
 
 
@@ -120,16 +119,15 @@ def build_context(day, plumes, alert, metrics, fires, selected=None) -> str:
         f"BANDS: high {bands['high']} / medium {bands['medium']} / low {bands['low']}",
         "HIGH-RISK DISTRICTS (worst first): "
         + (", ".join(f"{c.get('district')} {_fmt(c.get('risk_score'))}" for c in high[:8]) or "none"),
-        "TOP SQUARES (district, lat, lon, score, band, wind, reasons):",
+        "TOP SQUARES (district, score, band, wind, key reasons):",
     ]
-    for cell in ranked[:12]:
+    for cell in ranked[:6]:
         features = cell.get("features") or {}
+        reasons = "; ".join(cell.get("top_reasons") or []) or "none"
         lines.append(
-            "  - {district} ({lat}, {lon}) score {score} {band}; wind {wind} km/h from {wdir} deg; "
-            "tmax {tmax} C, rh_min {rh}%, rain_30d {rain} mm, days_since_rain {dsr}; reasons: {reasons}".format(
+            "  - {district} {score} {band}; wind {wind} km/h from {wdir} deg; "
+            "tmax {tmax} C, rh {rh}%, rain30d {rain} mm, dry {dsr} d; {reasons}".format(
                 district=cell.get("district"),
-                lat=_fmt(cell.get("lat")),
-                lon=_fmt(cell.get("lon")),
                 score=_fmt(cell.get("risk_score")),
                 band=cell.get("risk_band"),
                 wind=cell.get("wind_speed"),
@@ -138,13 +136,13 @@ def build_context(day, plumes, alert, metrics, fires, selected=None) -> str:
                 rh=features.get("rh_min", "?"),
                 rain=features.get("rain_30d", "?"),
                 dsr=features.get("days_since_rain", "?"),
-                reasons="; ".join(cell.get("top_reasons") or []) or "none",
+                reasons=reasons,
             )
         )
 
     if plumes:
         lines.append("SMOKE PLUMES (rule: 45 degree cone, 300 km range):")
-        for plume in plumes[:8]:
+        for plume in plumes[:5]:
             lines.append(
                 "  - from {district} toward {city}: {dist} km, drift {drift} deg, ETA {eta} h".format(
                     district=plume.get("district"),
@@ -215,6 +213,71 @@ def build_context(day, plumes, alert, metrics, fires, selected=None) -> str:
     return "\n".join(lines)
 
 
+import json as _json
+
+
+def _check(status, response):
+    if status == 404:
+        raise LookupError(model_name())
+    if status in (401, 403):
+        raise ChatError("Gemini rejected the API key. Make a new key in Google AI Studio.")
+    if status == 429:
+        raise ChatError("Gemini rate limit reached. Wait a moment and try again.")
+    if status >= 400:
+        detail = ""
+        try:
+            detail = (response.json().get("error") or {}).get("message", "")[:160]
+        except ValueError:
+            pass
+        raise ChatError(f"Gemini error {status}. {detail}".strip())
+
+
+def stream_ask(question: str, context: str, history=None):
+    """Yield answer chunks as Gemini writes them. Yields str chunks."""
+    key = api_key()
+    if not key:
+        raise ChatConfigError("GEMINI_API_KEY is not set")
+
+    question = question.strip()[:MAX_QUESTION_CHARS]
+    contents = []
+    for turn in (history or [])[-MAX_HISTORY:]:
+        role = "user" if str(turn.get("role")) == "user" else "model"
+        text = str(turn.get("text") or "")[:1000]
+        if text:
+            contents.append({"role": role, "parts": [{"text": text}]})
+    contents.append({"role": "user", "parts": [{"text": f"DATA\n{context}\n\nQUESTION\n{question}"}]})
+
+    payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+        "contents": contents,
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 300},
+    }
+    url = f"{API_ROOT}/{model_name()}:streamGenerateContent?alt=sse"
+    try:
+        response = requests.post(
+            url,
+            headers={"x-goog-api-key": key, "Content-Type": "application/json"},
+            json=payload,
+            timeout=TIMEOUT_S,
+            stream=True,
+        )
+    except requests.RequestException as error:
+        raise ChatError(f"Gemini did not answer: {error.__class__.__name__}") from error
+
+    _check(response.status_code, response)
+    for line in response.iter_lines():
+        if not line or not line.startswith(b"data:"):
+            continue
+        try:
+            chunk = _json.loads(line[5:])
+            parts = chunk["candidates"][0]["content"]["parts"]
+        except (ValueError, KeyError, IndexError):
+            continue
+        text = "".join(p.get("text", "") for p in parts)
+        if text:
+            yield text
+
+
 def _post(model: str, key: str, payload: dict) -> str:
     url = f"{API_ROOT}/{model}:generateContent"
     try:
@@ -227,19 +290,7 @@ def _post(model: str, key: str, payload: dict) -> str:
     except requests.RequestException as error:
         raise ChatError(f"Gemini did not answer: {error.__class__.__name__}") from error
 
-    if response.status_code == 404:
-        raise LookupError(model)
-    if response.status_code in (401, 403):
-        raise ChatError("Gemini rejected the API key. Make a new key in Google AI Studio.")
-    if response.status_code == 429:
-        raise ChatError("Gemini rate limit reached. Wait a moment and try again.")
-    if response.status_code >= 400:
-        detail = ""
-        try:
-            detail = (response.json().get("error") or {}).get("message", "")[:160]
-        except ValueError:
-            pass
-        raise ChatError(f"Gemini error {response.status_code}. {detail}".strip())
+    _check(response.status_code, response)
 
     try:
         data = response.json()
@@ -271,16 +322,11 @@ def ask(question: str, context: str, history=None) -> tuple[str, str]:
     payload = {
         "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
         "contents": contents,
-        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 600},
+        "generationConfig": {"temperature": 0.3, "maxOutputTokens": 300},
     }
 
-    preferred = model_name()
-    models = [preferred] + [name for name in FALLBACK_MODELS if name != preferred]
-    last_error = None
-    for model in models:
-        try:
-            return _post(model, key, payload), model
-        except LookupError:
-            last_error = ChatError(f"Model {model} is not available for this key.")
-            continue
-    raise last_error or ChatError("No Gemini model answered.")
+    model = model_name()
+    try:
+        return _post(model, key, payload), model
+    except LookupError:
+        raise ChatError(f"Model {model} is not available for this key.") from None

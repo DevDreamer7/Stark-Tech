@@ -619,6 +619,13 @@
     send.disabled = true;
     var pending = addMsg("ai", "Thinking…", "pending");
     setChatStatus("Asking Gemini…");
+    payload.stream = true;
+
+    function showErr(text) {
+      pending.remove();
+      addMsg("ai", text, "err");
+      setChatStatus("Gemini is not set up yet.", true);
+    }
 
     fetch("/api/chat", {
       method: "POST",
@@ -626,24 +633,57 @@
       body: JSON.stringify(payload)
     })
       .then(function (res) {
-        return res.json().then(function (body) { return { ok: res.ok, body: body }; });
-      })
-      .then(function (result) {
-        pending.remove();
-        if (!result.ok) {
-          addMsg("ai", (result.body.error || "Chat failed.") +
-            (result.body.setup ? "\n" + result.body.setup : ""), "err");
-          setChatStatus("Gemini is not set up yet.", true);
-          return;
+        if (!res.ok) {
+          return res.json().catch(function () { return {}; }).then(function (body) {
+            showErr((body.error || "Chat failed.") + (body.setup ? "\n" + body.setup : ""));
+            throw new Error("done");
+          });
         }
-        addMsg("ai", result.body.reply);
-        chatHistory.push({ role: "model", text: result.body.reply });
-        setChatStatus("Answered by " + result.body.model + " · data for " + result.body.date);
+        var reader = res.body.getReader();
+        var decoder = new TextDecoder();
+        var full = "";
+        var started = false;
+        function pump() {
+          return reader.read().then(function (step) {
+            if (step.done) return full;
+            var text = decoder.decode(step.value, { stream: true });
+            var cut = text.indexOf("\u0000");
+            if (cut >= 0) {
+              var head = text.slice(0, cut);
+              var tail = text.slice(cut + 1);
+              if (tail.indexOf("ERROR:") === 0) {
+                showErr(tail.slice(6));
+                return "";
+              }
+              var doneModel = tail.split(":")[1] || "";
+              if (head) { full += head; }
+              if (!started) { pending.remove(); started = true; }
+              addMsg("ai", full);
+              chatHistory.push({ role: "model", text: full });
+              setChatStatus("Answered by " + doneModel + " · data for " + document.getElementById("subtitle").textContent.split("·")[1] || "");
+              return full;
+            }
+            full += text;
+            if (!started) { pending.remove(); started = true; }
+            pending = addMsg("ai", full);
+            return pump();
+          });
+        }
+        return pump().then(function (finalText) {
+          if (finalText) {
+            pending.remove();
+            addMsg("ai", finalText);
+            chatHistory.push({ role: "model", text: finalText });
+            setChatStatus("Answered by Gemini · data for " + state.day);
+          }
+        });
       })
       .catch(function (err) {
-        pending.remove();
-        addMsg("ai", "Network error: " + err.message, "err");
-        setChatStatus("Could not reach the server.", true);
+        if (err.message !== "done") {
+          pending.remove();
+          addMsg("ai", "Network error: " + err.message, "err");
+          setChatStatus("Could not reach the server.", true);
+        }
       })
       .then(function () {
         send.disabled = false;

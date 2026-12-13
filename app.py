@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 
 from src import alerts, chat, smoke
 
@@ -240,6 +240,24 @@ def api_chat():
         fires=fires,
         selected=selected,
     )
+    if body.get("stream"):
+        def events():
+            parts = []
+            try:
+                for chunk_text in chat.stream_ask(message, context, body.get("history")):
+                    parts.append(chunk_text)
+                    yield chunk_text
+            except chat.ChatError as error:
+                yield "\x00ERROR: " + str(error)
+                return
+            yield "\x00DONE:" + chat.model_name()
+
+        return Response(
+            stream_with_context(events()),
+            mimetype="text/plain; charset=utf-8",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
     try:
         reply, model = chat.ask(message, context, body.get("history"))
     except chat.ChatError as error:
@@ -249,4 +267,4 @@ def api_chat():
 
 if __name__ == "__main__":
     print("Nepal Fire & Smoke Watch -> http://127.0.0.1:5000")
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    app.run(host="127.0.0.1", port=5000, debug=False, threaded=True)

@@ -244,7 +244,7 @@ def api_chat():
         def events():
             parts = []
             try:
-                for chunk_text in chat.stream_ask(message, context, body.get("history")):
+                for chunk_text in chat.stream_ask(message, context, body.get("history"), language=body.get("language")):
                     parts.append(chunk_text)
                     yield chunk_text
             except chat.ChatError as error:
@@ -259,7 +259,7 @@ def api_chat():
         )
 
     try:
-        reply, model = chat.ask(message, context, body.get("history"))
+        reply, model = chat.ask(message, context, body.get("history"), language=body.get("language"))
     except chat.ChatError as error:
         return jsonify({"error": str(error)}), 502
     return jsonify({"reply": reply, "model": model, "day": day_number, "date": day.get("date")})

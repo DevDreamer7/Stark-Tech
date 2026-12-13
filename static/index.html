@@ -179,7 +179,6 @@
   }
   .leaflet-tooltip::before { display: none; }
 
-
   /* Chat */
   .chat-log {
     display: flex;
@@ -240,6 +239,18 @@
   .chat-status a { color: var(--accent); }
   #chatCard [hidden] { display: none !important; }
   .chat-key input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .chat-controls { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .chat-controls select {
+    background: #101720; color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 9px; font: inherit; font-size: 12.5px; flex: 1; min-width: 0;
+  }
+  .chat-controls select:focus { outline: none; border-color: #3d5470; }
+  .listen-btn {
+    margin-top: 8px; background: #24303d; color: #cfdae4; border: 1px solid var(--line);
+    border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .listen-btn:hover { color: var(--text); border-color: #37485a; }
+  .listen-btn.speaking { background: var(--accent); color: #10151a; border-color: var(--accent); }
 
   @media (max-width: 900px) {
     main { flex-direction: column; }
@@ -271,6 +282,17 @@
         <h2>Ask the data</h2>
         <div class="chat-log" id="chatLog">
           <div class="msg ai">Ask me about this forecast, the smoke plumes or the model. I answer only from the loaded data.</div>
+        </div>
+        <div class="chat-controls">
+          <label for="chatLang">Answer language:</label>
+          <select id="chatLang">
+            <option value="auto">Auto (same as my question)</option>
+            <option value="ne">नेपाली (Nepali)</option>
+            <option value="en">English</option>
+            <option value="hi">हिन्दी (Hindi)</option>
+            <option value="mai">मैथिली (Maithili)</option>
+            <option value="ur">اردو (Urdu)</option>
+          </select>
         </div>
         <div class="chips" id="chatChips">
           <button data-q="Which districts are at highest risk and why?">Top risks</button>
@@ -584,11 +606,65 @@
       .replace(/>/g, "&gt;");
   }
 
-  function addMsg(role, text, extraClass) {
+  var SPEECH_LANG = { en: "en-US", ne: "ne-NP", hi: "hi-IN", mai: "mai-IN", ur: "ur-PK" };
+  var speakingBtn = null;
+
+  function stopSpeaking() {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (speakingBtn) { speakingBtn.classList.remove("speaking"); speakingBtn.textContent = "🔊 Listen"; speakingBtn = null; }
+  }
+
+  function detectSpeechLang(text) {
+    var sel = document.getElementById("chatLang").value;
+    if (SPEECH_LANG[sel]) return SPEECH_LANG[sel];
+    if (/[\u0900-\u097F]/.test(text)) return "ne-NP";
+    if (/[\u0600-\u06FF]/.test(text)) return "ur-PK";
+    return "en-US";
+  }
+
+  function speakText(text, btn) {
+    if (!("speechSynthesis" in window)) {
+      setChatStatus("This browser has no voice. Try Chrome or Edge.", true);
+      return;
+    }
+    if (speakingBtn === btn) { stopSpeaking(); return; }
+    stopSpeaking();
+    var clean = String(text).replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    var lang = detectSpeechLang(clean);
+    var utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = lang;
+    utter.rate = 0.95;
+    var voices = window.speechSynthesis.getVoices() || [];
+    var want = voices.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(lang.slice(0, 2)) === 0; });
+    var voice = want.filter(function (v) { return v.lang.toLowerCase() === lang.toLowerCase(); })[0] || want[0];
+    if (voice) utter.voice = voice;
+    utter.onend = stopSpeaking;
+    utter.onerror = stopSpeaking;
+    speakingBtn = btn;
+    btn.classList.add("speaking");
+    btn.textContent = "⏹ Stop";
+    window.speechSynthesis.speak(utter);
+  }
+  if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
+
+  function addListenButton(el, text) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "listen-btn";
+    btn.textContent = "🔊 Listen";
+    btn.addEventListener("click", function () { speakText(text, btn); });
+    el.appendChild(document.createElement("br"));
+    el.appendChild(btn);
+    return btn;
+  }
+
+  function addMsg(role, text, extraClass, withListen) {
     var log = document.getElementById("chatLog");
     var el = document.createElement("div");
     el.className = "msg " + role + (extraClass ? " " + extraClass : "");
     el.innerHTML = escapeHtml(text).replace(/\n/g, "<br/>");
+    if (withListen) addListenButton(el, text);
     log.appendChild(el);
     log.scrollTop = log.scrollHeight;
     return el;
@@ -607,12 +683,14 @@
     if (!text) return;
 
     input.value = "";
+    stopSpeaking();
     addMsg("user", text);
     var payload = {
       message: text,
       day: state.day,
       cell_id: state.selected ? state.selected.cell_id : null,
-      history: chatHistory.slice(0, -1).slice(-6)
+      history: chatHistory.slice(0, -1).slice(-6),
+      language: (function () { var v = document.getElementById("chatLang").value; return v === "auto" ? null : v; })()
     };
     chatHistory.push({ role: "user", text: text });
 
@@ -642,41 +720,36 @@
         var reader = res.body.getReader();
         var decoder = new TextDecoder();
         var full = "";
-        var started = false;
+        var finished = false;
+        function finish(model) {
+          if (finished) return;
+          finished = true;
+          var answer = full.trim();
+          if (!answer) { pending.remove(); return; }
+          pending.classList.remove("pending");
+          pending.innerHTML = escapeHtml(answer).replace(/\n/g, "<br/>");
+          addListenButton(pending, answer);
+          chatHistory.push({ role: "model", text: answer });
+          if (model) setChatStatus("Answered by " + model + " · data for " + state.day);
+        }
         function pump() {
           return reader.read().then(function (step) {
-            if (step.done) return full;
+            if (step.done) { finish(""); return full; }
             var text = decoder.decode(step.value, { stream: true });
             var cut = text.indexOf("\u0000");
             if (cut >= 0) {
-              var head = text.slice(0, cut);
+              if (text.slice(0, cut)) full += text.slice(0, cut);
               var tail = text.slice(cut + 1);
-              if (tail.indexOf("ERROR:") === 0) {
-                showErr(tail.slice(6));
-                return "";
-              }
-              var doneModel = tail.split(":")[1] || "";
-              if (head) { full += head; }
-              if (!started) { pending.remove(); started = true; }
-              addMsg("ai", full);
-              chatHistory.push({ role: "model", text: full });
-              setChatStatus("Answered by " + doneModel + " · data for " + document.getElementById("subtitle").textContent.split("·")[1] || "");
+              if (tail.indexOf("ERROR:") === 0) { showErr(tail.slice(6)); finished = true; return ""; }
+              finish(tail.split(":")[1] || "Gemini");
               return full;
             }
             full += text;
-            if (!started) { pending.remove(); started = true; }
-            pending = addMsg("ai", full);
+            pending.textContent = full;
             return pump();
           });
         }
-        return pump().then(function (finalText) {
-          if (finalText) {
-            pending.remove();
-            addMsg("ai", finalText);
-            chatHistory.push({ role: "model", text: finalText });
-            setChatStatus("Answered by Gemini · data for " + state.day);
-          }
-        });
+        return pump().then(function () { finished = true; });
       })
       .catch(function (err) {
         if (err.message !== "done") {

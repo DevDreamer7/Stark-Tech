@@ -28,10 +28,29 @@ SYSTEM_INSTRUCTION = (
     "pollution levels, because the smoke layer is only a geometric wind cone; "
     "never say who or what caused a fire, because human ignition is not "
     "modelled; admit the model is a proof of concept on 2-3 seasons. Answer in "
-    "The language of the question (Nepali or English). Keep the answer under "
+    "The language set in LANGUAGE below, or the language of the question if none is set. Keep the answer under "
     "80 words and give numbers when the data has them."
 )
 
+
+LANGUAGE_NAMES = {
+    "en": "English",
+    "ne": "Nepali (नेपाली, Devanagari script)",
+    "hi": "Hindi (हिन्दी, Devanagari script)",
+    "mai": "Maithili (मैथिली, Devanagari script)",
+    "ur": "Urdu (اردو, Nastaliq script)",
+}
+
+def language_instruction(language) -> str:
+    """Tell the model which language to answer in. Empty means: follow the question."""
+    code = str(language or "").strip().lower()
+    name = LANGUAGE_NAMES.get(code)
+    if not name:
+        return ""
+    return (
+        f"\nLANGUAGE: Answer entirely in {name}. Use simple, short sentences that are easy "
+        "to hear aloud. Do not add English translations unless a number or name needs it."
+    )
 
 class ChatConfigError(RuntimeError):
     """The Gemini API key is missing."""
@@ -232,7 +251,7 @@ def _check(status, response):
         raise ChatError(f"Gemini error {status}. {detail}".strip())
 
 
-def stream_ask(question: str, context: str, history=None):
+def stream_ask(question: str, context: str, history=None, language=None):
     """Yield answer chunks as Gemini writes them. Yields str chunks."""
     key = api_key()
     if not key:
@@ -248,7 +267,7 @@ def stream_ask(question: str, context: str, history=None):
     contents.append({"role": "user", "parts": [{"text": f"DATA\n{context}\n\nQUESTION\n{question}"}]})
 
     payload = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION + language_instruction(language)}]},
         "contents": contents,
         "generationConfig": {"temperature": 0.3, "maxOutputTokens": 300},
     }
@@ -304,7 +323,7 @@ def _post(model: str, key: str, payload: dict) -> str:
     return text
 
 
-def ask(question: str, context: str, history=None) -> tuple[str, str]:
+def ask(question: str, context: str, history=None, language=None) -> tuple[str, str]:
     """Ask Gemini about the data. Returns the answer and the model name."""
     key = api_key()
     if not key:
@@ -320,7 +339,7 @@ def ask(question: str, context: str, history=None) -> tuple[str, str]:
     contents.append({"role": "user", "parts": [{"text": f"DATA\n{context}\n\nQUESTION\n{question}"}]})
 
     payload = {
-        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+        "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION + language_instruction(language)}]},
         "contents": contents,
         "generationConfig": {"temperature": 0.3, "maxOutputTokens": 300},
     }

@@ -9,6 +9,12 @@
 <!-- ![Dashboard screenshot](docs/dashboard.png) -->
 
 ---
+## Team & license
+
+<!-- TODO: fill in -->
+-**Team No: 23**
+- **Team:** Spandan Poudel,Aarohi Maskey ,Navya Bashyal, Aagaman Bikram Thapa
+- **Built for:** Trinity Hackathon
 
 ## Contents
 
@@ -37,6 +43,8 @@
 
 ---
 
+
+
 ## At a glance
 
 |||
@@ -50,6 +58,12 @@
 > **Honest framing:** the model predicts where _conditions favour_ fire, not who lights it. Most fires in Nepal are human-ignited. See [Limitations](#limitations).
 
 ---
+## Trained Data Previews(Not uploaded due to large size):
+<img width="1324" height="628" alt="image" src="https://github.com/user-attachments/assets/28d63507-6a55-4b66-90a9-76437ca70a5f" />
+<img width="1324" height="628" alt="image" src="https://github.com/user-attachments/assets/b86b075d-41fa-4a95-b63a-80b06039a758" />
+
+
+
 
 ## Project status (read this first)
 
@@ -405,9 +419,4 @@ Ideas for taking this beyond a proof of concept (not yet implemented):
 
 ---
 
-## Team & license
 
-<!-- TODO: fill in -->
-
-- **Team:** Spandan Poudel,Aarohi Maskey ,Navya Bashyal, Aagaman Bikram Thapa
-- **Built for:** Trinity HackaThon

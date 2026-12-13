@@ -11,7 +11,7 @@ from pathlib import Path
 
 from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 
-from src import alerts, chat, smoke
+from src import alerts, chat, smoke, speak
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -170,6 +170,34 @@ def api_chat_status():
             "model": chat.model_name(),
             "hint": chat.key_hint(),
         }
+    )
+
+
+@app.post("/api/speech")
+def api_speech():
+    """Make clear MP3 speech for a chat answer, in the chosen language."""
+    body = request.get_json(silent=True) or {}
+    text = str(body.get("text") or "")
+    if not text.strip():
+        return jsonify({"error": "text is required"}), 400
+    try:
+        audio = speak.synthesize(text, body.get("language"))
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    except Exception:
+        return (
+            jsonify(
+                {
+                    "error": "The clear voice could not be made. The browser voice will be used.",
+                    "fallback": True,
+                }
+            ),
+            502,
+        )
+    return Response(
+        audio,
+        mimetype="audio/mpeg",
+        headers={"Cache-Control": "no-cache"},
     )
 
 

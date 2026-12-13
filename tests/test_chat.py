@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src import chat  # noqa: E402
+from src import chat, speak  # noqa: E402
 from pathlib import Path
 import tempfile
 
@@ -125,3 +125,67 @@ class SaveKeyTest(unittest.TestCase):
             chat.save_api_key("  AIzaFresh  ", path)
 
             self.assertEqual(path.read_text(encoding="utf-8"), "GEMINI_API_KEY=AIzaFresh\n")
+
+
+
+class DistrictContextTest(unittest.TestCase):
+    def setUp(self):
+        self.text = chat.build_context(DAY, PLUMES, ALERT, METRICS, [{"lat": 27.0, "lon": 85.0}])
+
+    def test_low_district_is_in_the_block(self):
+        self.assertIn("Kathmandu 0.20 low", self.text)
+        self.assertIn("fires today 0", self.text)
+
+    def test_fire_is_assigned_to_nearest_district(self):
+        self.assertIn("Chitwan 0.88 high", self.text)
+        self.assertIn("fires today 1", self.text)
+
+    def test_smoke_notes_both_ways(self):
+        self.assertIn("smoke plume from here toward Kathmandu", self.text)
+        self.assertIn("smoke coming from Chitwan", self.text)
+
+    def test_districts_with_no_grid_square_are_named(self):
+        self.assertIn("NOT IN GRID", self.text)
+        self.assertIn("Jhapa", self.text)
+
+    def test_model_must_not_say_data_does_not_match(self):
+        self.assertIn("Never say", chat.SYSTEM_INSTRUCTION)
+        self.assertIn("data does not match", chat.SYSTEM_INSTRUCTION)
+
+
+class SpeechTest(unittest.TestCase):
+    def test_voice_for_each_language(self):
+        self.assertTrue(speak.voice_for("ne").startswith("ne-NP"))
+        self.assertTrue(speak.voice_for("en").startswith("en-US"))
+        self.assertTrue(speak.voice_for("hi").startswith("hi-IN"))
+        self.assertTrue(speak.voice_for("mai").startswith("hi-IN"))
+        self.assertTrue(speak.voice_for("ur").startswith("ur-PK"))
+
+    def test_detect_language_from_script(self):
+        self.assertEqual(speak.detect_language("नेपाली पाठ"), "ne")
+        self.assertEqual(speak.detect_language("اردو"), "ur")
+        self.assertEqual(speak.detect_language("Hello there"), "en")
+        self.assertEqual(speak.detect_language("Hello there", "hi"), "hi")
+
+    def test_clean_text_removes_markdown(self):
+        self.assertEqual(speak.clean_text("**High** risk #alert\n- 0.89"), "High risk alert 0.89")
+
+    def test_speech_endpoint_returns_audio(self):
+        import app as app_module
+
+        class FakeSpeak:
+            @staticmethod
+            def synthesize(text, language=None):
+                return b"fake-mp3"
+
+        old = app_module.speak
+        app_module.speak = FakeSpeak
+        try:
+            client = app_module.app.test_client()
+            resp = client.post("/api/speech", json={"text": "Hello", "language": "en"})
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.data, b"fake-mp3")
+            self.assertEqual(resp.mimetype, "audio/mpeg")
+            self.assertEqual(client.post("/api/speech", json={"text": ""}).status_code, 400)
+        finally:
+            app_module.speak = old

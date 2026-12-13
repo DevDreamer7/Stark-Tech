@@ -23,8 +23,15 @@ MAX_QUESTION_CHARS = 1500
 SYSTEM_INSTRUCTION = (
     "You are the assistant inside 'Nepal Fire & Smoke Watch', a dashboard for "
     "forest fire risk and smoke drift in Nepal. You get a DATA block with the "
-    "current forecast. Answer only from that block. If the answer is not in "
-    "the block, say which data is missing. Rules: never claim PM2.5 or other "
+    "current forecast. Answer only from that block, and always give a helpful answer. "
+    "DISTRICT RULE: give a normal answer for every district the user names. Use the DISTRICTS "
+    "block: each district has a worst square score, band, wind, rain, fires today and a smoke "
+    "note. If a district has low risk, no fire today and no smoke drift, say so in plain words: "
+    "risk is low, no fire was found there today, no smoke is coming; then give its score, wind "
+    "and rain, and finish with one short general safety tip. If a district is in the NOT IN GRID "
+    "line, say the forecast grid has no square for it, give the country picture from BANDS and "
+    "HIGH-RISK DISTRICTS, and advise the user to check local official notices. Never say "
+    "'data does not match', 'not found' or 'no information'. Rules: never claim PM2.5 or other "
     "pollution levels, because the smoke layer is only a geometric wind cone; "
     "never say who or what caused a fire, because human ignition is not "
     "modelled; admit the model is a proof of concept on 2-3 seasons. Answer in "
@@ -120,6 +127,80 @@ def _fmt(value, digits=2):
         return "?"
 
 
+_COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+
+def _compass(degrees) -> str:
+    return _COMPASS[int((float(degrees or 0) + 22.5) // 45) % 8]
+
+
+def _district_block(cells, plumes, fires):
+    """One plain line per district, so low-risk districts still get an answer.
+
+    Each fire point is assigned to its nearest grid square, which gives
+    a fires-today count per district. Smoke notes come from the plumes.
+    """
+    by_district = {}
+    for cell in cells:
+        by_district.setdefault(cell.get("district"), []).append(cell)
+
+    fire_count = {}
+    for fire in fires or []:
+        try:
+            flat, flon = float(fire["lat"]), float(fire["lon"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        best, best_dist = None, None
+        for cell in cells:
+            try:
+                dist = (float(cell["lat"]) - flat) ** 2 + (float(cell["lon"]) - flon) ** 2
+            except (KeyError, TypeError, ValueError):
+                continue
+            if best_dist is None or dist < best_dist:
+                best, best_dist = cell, dist
+        if best and best.get("district"):
+            name = best["district"]
+            fire_count[name] = fire_count.get(name, 0) + 1
+
+    smoke_note = {}
+    for plume in plumes or []:
+        smoke_note[plume.get("district")] = (
+            f"smoke plume from here toward {plume.get('target_city')}"
+        )
+        smoke_note[plume.get("target_city")] = (
+            f"smoke coming from {plume.get('district')}"
+        )
+
+    lines = []
+    for name in sorted(d for d in by_district if d):
+        worst = max(by_district[name], key=lambda c: float(c.get("risk_score") or 0.0))
+        features = worst.get("features") or {}
+        lines.append(
+            "{name} {score} {band}; wind {wind} km/h from {comp}; rain30d {rain} mm; "
+            "dry {dsr} d; fires today {fires}; {smoke}".format(
+                name=name,
+                score=_fmt(worst.get("risk_score")),
+                band=worst.get("risk_band"),
+                wind=worst.get("wind_speed"),
+                comp=_compass(worst.get("wind_dir")),
+                rain=features.get("rain_30d", "?"),
+                dsr=features.get("days_since_rain", "?"),
+                fires=fire_count.get(name, 0),
+                smoke=smoke_note.get(name, "no smoke drift flagged"),
+            )
+        )
+
+    try:
+        from .alerts import DISTRICT_NP
+    except Exception:
+        try:
+            from alerts import DISTRICT_NP
+        except Exception:
+            DISTRICT_NP = {}
+    missing = sorted(set(DISTRICT_NP) - set(by_district))
+    return lines, missing
+
+
 def build_context(day, plumes, alert, metrics, fires, selected=None) -> str:
     """Turn one forecast day into a compact text block for the model."""
     cells = day.get("cells", [])
@@ -203,6 +284,17 @@ def build_context(day, plumes, alert, metrics, fires, selected=None) -> str:
                 elev=features.get("elevation", "?"),
                 reasons="; ".join(selected.get("top_reasons") or []) or "none",
             )
+        )
+
+    district_lines, not_in_grid = _district_block(cells, plumes, fires)
+    lines.append(
+        "DISTRICTS (every district: worst square score, band, wind, rain, fires today, smoke):"
+    )
+    lines.extend("  - " + line for line in district_lines)
+    if not_in_grid:
+        lines.append(
+            "DISTRICTS NOT IN GRID (the forecast grid has no square for these): "
+            + ", ".join(not_in_grid)
         )
 
     if metrics:

@@ -608,8 +608,15 @@
 
   var SPEECH_LANG = { en: "en-US", ne: "ne-NP", hi: "hi-IN", mai: "mai-IN", ur: "ur-PK" };
   var speakingBtn = null;
+  var speakingAudio = null;
+  var speakingAudioUrl = "";
 
   function stopSpeaking() {
+    if (speakingAudio) {
+      try { speakingAudio.pause(); } catch (e) { /* already stopped */ }
+      speakingAudio = null;
+    }
+    if (speakingAudioUrl) { URL.revokeObjectURL(speakingAudioUrl); speakingAudioUrl = ""; }
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     if (speakingBtn) { speakingBtn.classList.remove("speaking"); speakingBtn.textContent = "🔊 Listen"; speakingBtn = null; }
   }
@@ -622,22 +629,32 @@
     return "en-US";
   }
 
-  function speakText(text, btn) {
+  function cleanForSpeech(text) {
+    return String(text)
+      .replace(/[*`#]/g, " ")
+      .replace(/^\s*[-•]\s+/gm, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Browser voice, only as a fallback if the clear server voice fails.
+  // Prefer an exact-language online (neural) voice over a local robot voice.
+  function browserSpeak(clean, lang, btn) {
     if (!("speechSynthesis" in window)) {
-      setChatStatus("This browser has no voice. Try Chrome or Edge.", true);
+      btn.classList.remove("speaking");
+      btn.textContent = "🔊 Listen";
+      speakingBtn = null;
       return;
     }
-    if (speakingBtn === btn) { stopSpeaking(); return; }
-    stopSpeaking();
-    var clean = String(text).replace(/\s+/g, " ").trim();
-    if (!clean) return;
-    var lang = detectSpeechLang(clean);
     var utter = new SpeechSynthesisUtterance(clean);
     utter.lang = lang;
-    utter.rate = 0.95;
+    utter.rate = 0.92;
+    utter.pitch = 1.0;
     var voices = window.speechSynthesis.getVoices() || [];
     var want = voices.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(lang.slice(0, 2)) === 0; });
-    var voice = want.filter(function (v) { return v.lang.toLowerCase() === lang.toLowerCase(); })[0] || want[0];
+    var online = want.filter(function (v) { return !v.localService && v.lang.toLowerCase() === lang.toLowerCase(); })[0];
+    var exact = want.filter(function (v) { return v.lang.toLowerCase() === lang.toLowerCase(); })[0];
+    var voice = online || exact || want[0];
     if (voice) utter.voice = voice;
     utter.onend = stopSpeaking;
     utter.onerror = stopSpeaking;
@@ -645,6 +662,45 @@
     btn.classList.add("speaking");
     btn.textContent = "⏹ Stop";
     window.speechSynthesis.speak(utter);
+  }
+
+  function speakText(text, btn) {
+    if (speakingBtn === btn) { stopSpeaking(); return; }
+    stopSpeaking();
+    var clean = cleanForSpeech(text);
+    if (!clean) return;
+    var lang = detectSpeechLang(clean);
+    var sel = document.getElementById("chatLang").value;
+    speakingBtn = btn;
+    btn.classList.add("speaking");
+    btn.textContent = "⏳ Voicing…";
+    // Clear neural voice made on the server (works in Nepali and English).
+    fetch("/api/speech", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean, language: sel === "auto" ? null : sel })
+    })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error("voice unavailable");
+        return resp.blob();
+      })
+      .then(function (blob) {
+        if (speakingBtn !== btn) return; // user pressed Stop while loading
+        speakingAudioUrl = URL.createObjectURL(blob);
+        speakingAudio = new Audio(speakingAudioUrl);
+        speakingAudio.onended = stopSpeaking;
+        speakingAudio.onerror = function () { stopSpeaking(); browserSpeak(clean, lang, btn); };
+        btn.textContent = "⏹ Stop";
+        var played = speakingAudio.play();
+        if (played && played.catch) {
+          played.catch(function () {
+            if (speakingBtn === btn) { stopSpeaking(); browserSpeak(clean, lang, btn); }
+          });
+        }
+      })
+      .catch(function () {
+        if (speakingBtn === btn) browserSpeak(clean, lang, btn);
+      });
   }
   if ("speechSynthesis" in window) window.speechSynthesis.getVoices();
 
